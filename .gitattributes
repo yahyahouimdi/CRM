@@ -1,0 +1,7 @@
+# Fins de ligne LF partout (les scripts bash doivent tourner dans les conteneurs Linux et sous WSL/Git Bash)
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.jar binary

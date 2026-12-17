@@ -1,0 +1,54 @@
+# Secrets et environnements locaux (ne JAMAIS commiter)
+.env
+*.env
+!.env.example
+*.pem
+*.key
+!**/testdata/*.key
+secrets/
+*.dec.yaml
+kubeconfig*
+
+# Java / Maven
+target/
+*.class
+.mvn/wrapper/maven-wrapper.jar
+hs_err_pid*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+
+# Node / frontend
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Résultats de tests de charge / rapports
+tests/load/results/
+trivy-report*.json
