@@ -1,0 +1,13 @@
+# Configuration des sidecars Dapr (Docker Compose). La version Kubernetes (phase 3) ajoute
+# l'export des traces vers Tempo et désactive le mTLS Dapr au profit d'Istio (ADR 0002).
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: crm-dapr-config
+spec:
+  tracing:
+    samplingRate: "1"
+  metric:
+    enabled: true
+    http:
+      increasedCardinality: false   # métriques par route agrégées (évite l'explosion des séries)

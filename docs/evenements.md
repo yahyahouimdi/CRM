@@ -66,7 +66,7 @@ Exemple de message tel qu'il circule dans Kafka :
 | `crm.customer.updated` | customer-service | analytics-service | modification d'un client |
 | `crm.customer.deleted` | customer-service | sales-service, activity-service, analytics-service | suppression ou droit à l'oubli |
 | `crm.sales.lead-created` | sales-service | analytics-service | création d'un lead |
-| `crm.sales.opportunity-stage-changed` | sales-service | analytics-service | tout changement d'étape |
+| `crm.sales.opportunity-stage-changed` | sales-service | analytics-service | création d'une opportunité (`fromStage` = null) et tout changement d'étape |
 | `crm.sales.opportunity-won` | sales-service | activity-service, notification-service, analytics-service | passage à `WON` |
 | `crm.sales.opportunity-lost` | sales-service | analytics-service | passage à `LOST` |
 | `crm.activity.task-due` | activity-service | notification-service, analytics-service | échéance d'une tâche atteinte |
@@ -156,12 +156,12 @@ Réaction attendue :
 {
   "title": "OpportunityStageChanged",
   "type": "object",
-  "required": ["opportunityId", "customerId", "ownerId", "fromStage", "toStage", "amount", "occurredAt"],
+  "required": ["opportunityId", "customerId", "ownerId", "toStage", "amount", "occurredAt"],
   "properties": {
     "opportunityId": { "type": "integer" },
     "customerId": { "type": "integer" },
     "ownerId": { "type": "integer" },
-    "fromStage": { "enum": ["NEW", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "WON", "LOST"] },
+    "fromStage": { "enum": ["NEW", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "WON", "LOST", null], "description": "null à la création de l'opportunité" },
     "toStage": { "enum": ["NEW", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "WON", "LOST"] },
     "amount": { "type": "number", "minimum": 0 },
     "currency": { "type": "string", "default": "TND" },

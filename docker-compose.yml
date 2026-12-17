@@ -1,0 +1,278 @@
+# Environnement de développement local SANS Kubernetes (phase 1).
+#   cp .env.example .env && docker compose up -d --build
+# Chaque microservice a : sa base PostgreSQL (aucune base partagée) et son sidecar Dapr
+# (daprd) qui partage son espace réseau : l'application parle à Dapr sur localhost:3500.
+#
+# Interfaces : CRM http://localhost:3000 · Mailpit http://localhost:8025
+#              RabbitMQ http://localhost:15672 · Kafka UI http://localhost:8090
+#              Swagger : http://localhost:18081..18086 (/swagger-ui.html ou /docs)
+name: crm
+
+x-postgres: &postgres
+  image: postgres:18.7-alpine
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+# Sidecar Dapr : même image et mêmes composants pour tous, seul l'app-id change.
+x-daprd: &daprd
+  image: daprio/daprd:1.19.3
+  restart: unless-stopped
+  environment: &dapr-secrets
+    REDIS_PASSWORD: ${REDIS_PASSWORD}
+    RABBITMQ_USER: ${RABBITMQ_USER}
+    RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+  volumes:
+    - ./dapr/components/secretstore.yaml:/dapr/components/secretstore.yaml:ro
+    - ./dapr/components/pubsub-kafka.yaml:/dapr/components/pubsub-kafka.yaml:ro
+    # Broker des notifications choisi SANS toucher au code : rabbitmq (défaut) | redis | aws-sqs
+    - ./dapr/components/pubsub-${NOTIFICATIONS_BROKER:-rabbitmq}.yaml:/dapr/components/pubsub-notifications.yaml:ro
+    - ./dapr/components/statestore-redis.yaml:/dapr/components/statestore-redis.yaml:ro
+    - ./dapr/components/resiliency.yaml:/dapr/components/resiliency.yaml:ro
+    - ./dapr/subscriptions:/dapr/subscriptions:ro
+    - ./dapr/config.yaml:/dapr/config.yaml:ro
+  depends_on: &dapr-deps
+    kafka: { condition: service_healthy }
+    rabbitmq: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+
+x-java-env: &java-env
+  DAPR_HTTP_PORT: "3500"
+  SPRING_PROFILES_ACTIVE: docker
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+
+x-python-env: &python-env
+  DAPR_HTTP_PORT: "3500"
+  LOG_LEVEL: INFO
+
+services:
+  # ------------------------------------------------------------------ données
+  auth-db:
+    <<: *postgres
+    environment: { POSTGRES_DB: auth_db, POSTGRES_USER: auth, POSTGRES_PASSWORD: "${AUTH_DB_PASSWORD}" }
+    volumes: [auth-db:/var/lib/postgresql]
+  customer-db:
+    <<: *postgres
+    environment: { POSTGRES_DB: customer_db, POSTGRES_USER: customer, POSTGRES_PASSWORD: "${CUSTOMER_DB_PASSWORD}" }
+    volumes: [customer-db:/var/lib/postgresql]
+  sales-db:
+    <<: *postgres
+    environment: { POSTGRES_DB: sales_db, POSTGRES_USER: sales, POSTGRES_PASSWORD: "${SALES_DB_PASSWORD}" }
+    volumes: [sales-db:/var/lib/postgresql]
+  activity-db:
+    <<: *postgres
+    environment: { POSTGRES_DB: activity_db, POSTGRES_USER: activity, POSTGRES_PASSWORD: "${ACTIVITY_DB_PASSWORD}" }
+    volumes: [activity-db:/var/lib/postgresql]
+  analytics-db:
+    <<: *postgres
+    environment: { POSTGRES_DB: analytics_db, POSTGRES_USER: analytics, POSTGRES_PASSWORD: "${ANALYTICS_DB_PASSWORD}" }
+    volumes: [analytics-db:/var/lib/postgresql]
+
+  kafka:
+    image: apache/kafka:4.4.0          # image officielle Apache, mode KRaft (sans ZooKeeper)
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 168      # 7 jours = TTL des clés d'idempotence
+    volumes: [kafka:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.5.1
+    restart: unless-stopped
+    environment:
+      KAFKA_CLUSTERS_0_NAME: crm
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    ports: ["8090:8080"]
+    depends_on: { kafka: { condition: service_healthy } }
+
+  rabbitmq:
+    image: rabbitmq:4.4.2-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports: ["15672:15672"]              # console de management
+    volumes: [rabbitmq:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+
+  redis:
+    image: redis:8.6.10-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes"]
+    volumes: [redis:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1     # successeur maintenu de MailHog (même ports SMTP 1025 / UI 8025)
+    restart: unless-stopped
+    ports: ["8025:8025"]
+
+  # ------------------------------------------------------------------ microservices
+  auth-service:
+    build: services/auth-service
+    image: crm/auth-service:dev
+    restart: unless-stopped
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://auth-db:5432/auth_db
+      DB_USER: auth
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      CRM_ADMIN_EMAIL: ${CRM_ADMIN_EMAIL}
+      CRM_ADMIN_PASSWORD: ${CRM_ADMIN_PASSWORD}
+      CRM_DEMO_PASSWORD: ${CRM_DEMO_PASSWORD}
+    ports: ["18081:8080"]
+    depends_on: { auth-db: { condition: service_healthy } }
+  auth-service-dapr:
+    <<: *daprd
+    command: ["./daprd", "--app-id", "auth-service", "--app-port", "8080", "--dapr-http-port", "3500", "--resources-path", "/dapr/components", "--resources-path", "/dapr/subscriptions", "--config", "/dapr/config.yaml", "--log-as-json", "--enable-metrics", "--metrics-port", "9090"]
+    network_mode: "service:auth-service"
+    # Le sidecar partage l'espace réseau de l'application : il doit redémarrer quand elle est
+    # recréée, sinon il reste attaché à l'ancien conteneur (localhost:3500 injoignable).
+    depends_on:
+      <<: *dapr-deps
+      auth-service: { condition: service_started, restart: true }
+
+  customer-service:
+    build: services/customer-service
+    image: crm/customer-service:dev
+    restart: unless-stopped
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://customer-db:5432/customer_db
+      DB_USER: customer
+      DB_PASSWORD: ${CUSTOMER_DB_PASSWORD}
+    ports: ["18082:8080"]
+    depends_on: { customer-db: { condition: service_healthy } }
+  customer-service-dapr:
+    <<: *daprd
+    command: ["./daprd", "--app-id", "customer-service", "--app-port", "8080", "--dapr-http-port", "3500", "--resources-path", "/dapr/components", "--resources-path", "/dapr/subscriptions", "--config", "/dapr/config.yaml", "--log-as-json", "--enable-metrics", "--metrics-port", "9090"]
+    network_mode: "service:customer-service"
+    depends_on:
+      <<: *dapr-deps
+      customer-service: { condition: service_started, restart: true }
+
+  sales-service:
+    build: services/sales-service
+    image: crm/sales-service:dev
+    restart: unless-stopped
+    environment:
+      <<: *java-env
+      DB_URL: jdbc:postgresql://sales-db:5432/sales_db
+      DB_USER: sales
+      DB_PASSWORD: ${SALES_DB_PASSWORD}
+    ports: ["18083:8080"]
+    depends_on: { sales-db: { condition: service_healthy } }
+  sales-service-dapr:
+    <<: *daprd
+    command: ["./daprd", "--app-id", "sales-service", "--app-port", "8080", "--dapr-http-port", "3500", "--resources-path", "/dapr/components", "--resources-path", "/dapr/subscriptions", "--config", "/dapr/config.yaml", "--log-as-json", "--enable-metrics", "--metrics-port", "9090"]
+    network_mode: "service:sales-service"
+    depends_on:
+      <<: *dapr-deps
+      sales-service: { condition: service_started, restart: true }
+
+  activity-service:
+    build: services/activity-service
+    image: crm/activity-service:dev
+    restart: unless-stopped
+    environment:
+      <<: *python-env
+      DATABASE_URL: postgresql+psycopg://activity:${ACTIVITY_DB_PASSWORD}@activity-db:5432/activity_db
+    ports: ["18084:8080"]
+    depends_on: { activity-db: { condition: service_healthy } }
+  activity-service-dapr:
+    <<: *daprd
+    command: ["./daprd", "--app-id", "activity-service", "--app-port", "8080", "--dapr-http-port", "3500", "--resources-path", "/dapr/components", "--resources-path", "/dapr/subscriptions", "--config", "/dapr/config.yaml", "--log-as-json", "--enable-metrics", "--metrics-port", "9090"]
+    network_mode: "service:activity-service"
+    depends_on:
+      <<: *dapr-deps
+      activity-service: { condition: service_started, restart: true }
+
+  notification-service:
+    build: services/notification-service
+    image: crm/notification-service:dev
+    restart: unless-stopped
+    environment:
+      <<: *python-env
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      FRONTEND_URL: http://localhost:3000
+    ports: ["18085:8080"]
+    depends_on: [mailpit]
+  notification-service-dapr:
+    <<: *daprd
+    environment:
+      <<: *dapr-secrets
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+    command: ["./daprd", "--app-id", "notification-service", "--app-port", "8080", "--dapr-http-port", "3500", "--resources-path", "/dapr/components", "--resources-path", "/dapr/subscriptions", "--config", "/dapr/config.yaml", "--log-as-json", "--enable-metrics", "--metrics-port", "9090"]
+    network_mode: "service:notification-service"
+    depends_on:
+      <<: *dapr-deps
+      notification-service: { condition: service_started, restart: true }
+
+  analytics-service:
+    build: services/analytics-service
+    image: crm/analytics-service:dev
+    restart: unless-stopped
+    environment:
+      <<: *python-env
+      DATABASE_URL: postgresql+psycopg://analytics:${ANALYTICS_DB_PASSWORD}@analytics-db:5432/analytics_db
+    ports: ["18086:8080"]
+    depends_on: { analytics-db: { condition: service_healthy } }
+  analytics-service-dapr:
+    <<: *daprd
+    command: ["./daprd", "--app-id", "analytics-service", "--app-port", "8080", "--dapr-http-port", "3500", "--resources-path", "/dapr/components", "--resources-path", "/dapr/subscriptions", "--config", "/dapr/config.yaml", "--log-as-json", "--enable-metrics", "--metrics-port", "9090"]
+    network_mode: "service:analytics-service"
+    depends_on:
+      <<: *dapr-deps
+      analytics-service: { condition: service_started, restart: true }
+
+  frontend:
+    build: services/frontend
+    image: crm/frontend:dev
+    restart: unless-stopped
+    ports: ["3000:8080"]
+    depends_on: [auth-service, customer-service, sales-service, activity-service, notification-service, analytics-service]
+
+volumes:
+  auth-db:
+  customer-db:
+  sales-db:
+  activity-db:
+  analytics-db:
+  kafka:
+  rabbitmq:
+  redis:

@@ -1,0 +1,38 @@
+# Résilience Dapr : réessais, délais et disjoncteur, sans une ligne de code applicatif.
+# Après épuisement des réessais d'un message, Dapr l'envoie dans le deadLetterTopic de
+# l'abonnement.
+apiVersion: dapr.io/v1alpha1
+kind: Resiliency
+metadata:
+  name: crm-resiliency
+spec:
+  policies:
+    timeouts:
+      general: 5s
+    retries:
+      pubsubRetry:
+        policy: exponential
+        initialInterval: 500ms
+        maxInterval: 10s
+        maxRetries: 5
+      invokeRetry:
+        policy: constant
+        duration: 200ms
+        maxRetries: 3
+    circuitBreakers:
+      defaultCB:
+        maxRequests: 1
+        interval: 30s
+        timeout: 30s
+        trip: consecutiveFailures >= 5
+  targets:
+    apps:
+      auth-service: { timeout: general, retry: invokeRetry, circuitBreaker: defaultCB }
+      customer-service: { timeout: general, retry: invokeRetry, circuitBreaker: defaultCB }
+    components:
+      crm-events:
+        inbound: { retry: pubsubRetry }
+        outbound: { retry: pubsubRetry, circuitBreaker: defaultCB }
+      crm-notifications:
+        inbound: { retry: pubsubRetry }
+        outbound: { retry: pubsubRetry, circuitBreaker: defaultCB }

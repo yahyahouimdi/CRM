@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Logs JSON structurés (une ligne = un objet JSON) pour Loki.
+  - trace_id (MDC) : identifiant de corrélation issu de l'en-tête traceparent.
+  - RGPD : masquage des e-mails, téléphones et adresses IP dans toutes les valeurs.
+-->
+<configuration>
+  <springProperty scope="context" name="service" source="spring.application.name"/>
+
+  <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+      <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+        <valueMask>
+          <value>[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}</value>
+          <mask>***@***</mask>
+        </valueMask>
+        <valueMask>
+          <value>\+\d{1,3}[ .-]?\d[\d .-]{6,13}\d</value>
+          <value>\b\d{2}[ .]\d{3}[ .]\d{3}\b</value>
+          <mask>***TEL***</mask>
+        </valueMask>
+        <valueMask>
+          <value>\b(?:\d{1,3}\.){3}\d{1,3}\b</value>
+          <mask>***IP***</mask>
+        </valueMask>
+      </jsonGeneratorDecorator>
+    </encoder>
+  </appender>
+
+  <!-- Profil "local" : logs lisibles pour le développement -->
+  <springProfile name="local">
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+    <root level="INFO"><appender-ref ref="CONSOLE"/></root>
+  </springProfile>
+
+  <springProfile name="!local">
+    <root level="INFO"><appender-ref ref="JSON"/></root>
+  </springProfile>
+</configuration>

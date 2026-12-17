@@ -1,0 +1,22 @@
+# Événements métier (journal rejouable) : nom logique « crm-events » -> Kafka (KRaft).
+# Le groupe de consommateurs est l'app-id : chaque service lit tous les messages du topic.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-events
+spec:
+  type: pubsub.kafka
+  version: v1
+  metadata:
+    - name: brokers
+      value: "kafka:9092"
+    - name: authType
+      value: "none"
+    - name: initialOffset
+      value: "oldest"          # un nouveau consommateur relit l'historique (ex. analytics-service)
+    - name: consumeRetryInterval
+      value: "200ms"
+    - name: maxMessageBytes
+      value: "1048576"
+auth:
+  secretStore: crm-secrets

@@ -1,0 +1,25 @@
+# State store « statestore-redis » : clés d'idempotence des consommateurs, notifications in-app,
+# cache du tableau de bord. Les clés sont préfixées par l'app-id (isolation entre services).
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: statestore-redis
+spec:
+  type: state.redis
+  version: v1
+  metadata:
+    - name: redisHost
+      value: "redis:6379"
+    - name: redisPassword
+      secretKeyRef:
+        name: REDIS_PASSWORD
+        key: REDIS_PASSWORD
+    - name: keyPrefix
+      value: "appid"
+scopes:
+  - sales-service
+  - activity-service
+  - notification-service
+  - analytics-service
+auth:
+  secretStore: crm-secrets

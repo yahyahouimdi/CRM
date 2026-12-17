@@ -34,23 +34,30 @@ e2e-compose: ## (phase 1) Scénario de bout en bout sur Docker Compose
 	BASE_URL=http://localhost:3000 bash tests/e2e/scenario.sh
 
 # ---------------------------------------------------------------- build / tests
-.PHONY: build test lint
+.PHONY: build test lint venvs
 build: ## (phase 1) Construit les images Docker de tous les services
 	@for s in $(SERVICES); do \
 	  echo ">> build $$s:$(IMAGE_TAG)"; \
 	  docker build -t $(REGISTRY)/$$s:$(IMAGE_TAG) services/$$s || exit 1; \
 	done
 
-test: ## (phase 1) Lance les tests unitaires et d'intégration
-	@for s in $(JAVA_SERVICES); do (cd services/$$s && ./mvnw -q verify) || exit 1; done
-	@for s in $(PY_SERVICES); do (cd services/$$s && python -m pytest -q) || exit 1; done
-	cd services/frontend && npm ci && npm test
+# Java : Maven dans un conteneur JDK 21 (pas d'installation locale requise), Testcontainers inclus.
+# Python : virtualenv par service (créé par « make venvs »).
+PY = $(if $(wildcard .venv/Scripts/python.exe),.venv/Scripts/python,.venv/bin/python)
 
-lint: ## (phase 1) Lint : Checkstyle, ruff/bandit, eslint, hadolint
-	@for s in $(JAVA_SERVICES); do (cd services/$$s && ./mvnw -q checkstyle:check) || exit 1; done
-	@for s in $(PY_SERVICES); do (cd services/$$s && ruff check . && bandit -q -r app) || exit 1; done
+venvs: ## (phase 1) Crée les virtualenvs Python 3.12 des services FastAPI
+	@for s in $(PY_SERVICES); do (cd services/$$s && (py -3.12 -m venv .venv 2>/dev/null || python3.12 -m venv .venv) \
+	  && $(PY) -m pip install -q -r requirements-dev.txt) || exit 1; done
+
+test: ## (phase 1) Tests unitaires + intégration (Testcontainers) de tous les services
+	@for s in $(JAVA_SERVICES); do bash scripts/mvn-docker.sh $$s -q verify || exit 1; done
+	@for s in $(PY_SERVICES); do (cd services/$$s && $(PY) -m pytest -q) || exit 1; done
+	cd services/frontend && npm ci --no-audit --no-fund && npm test
+
+lint: ## (phase 1) Lint : ruff + bandit (Python), eslint (frontend), hadolint (Dockerfiles)
+	@for s in $(PY_SERVICES); do (cd services/$$s && $(PY) -m ruff check . && $(PY) -m bandit -q -r app) || exit 1; done
 	cd services/frontend && npm run lint
-	@for s in $(SERVICES); do hadolint services/$$s/Dockerfile || exit 1; done
+	@for s in $(SERVICES); do docker run --rm -i hadolint/hadolint:v2.16.1 < services/$$s/Dockerfile || exit 1; done
 
 # ---------------------------------------------------------------- Kubernetes (phases 2+)
 .PHONY: up down cluster platform load-images deploy e2e

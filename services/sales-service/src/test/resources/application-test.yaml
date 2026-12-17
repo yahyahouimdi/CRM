@@ -1,0 +1,3 @@
+crm:
+  outbox:
+    relay-enabled: false

@@ -1,0 +1,26 @@
+# Abonnements d'activity-service
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: activity-opportunity-won
+spec:
+  pubsubname: crm-events
+  topic: crm.sales.opportunity-won
+  routes:
+    default: /events/opportunity-won
+  deadLetterTopic: crm.deadletter
+scopes:
+  - activity-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: activity-customer-deleted
+spec:
+  pubsubname: crm-events
+  topic: crm.customer.deleted
+  routes:
+    default: /events/customer-deleted
+  deadLetterTopic: crm.deadletter
+scopes:
+  - activity-service

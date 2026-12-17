@@ -1,0 +1,117 @@
+# Abonnements d'analytics-service : TOUS les événements métier, une seule route
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: analytics-auth-user-created
+spec:
+  pubsubname: crm-events
+  topic: crm.auth.user-created
+  routes:
+    default: /events/ingest
+  deadLetterTopic: crm.deadletter
+scopes:
+  - analytics-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: analytics-customer-created
+spec:
+  pubsubname: crm-events
+  topic: crm.customer.created
+  routes:
+    default: /events/ingest
+  deadLetterTopic: crm.deadletter
+scopes:
+  - analytics-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: analytics-customer-updated
+spec:
+  pubsubname: crm-events
+  topic: crm.customer.updated
+  routes:
+    default: /events/ingest
+  deadLetterTopic: crm.deadletter
+scopes:
+  - analytics-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: analytics-customer-deleted
+spec:
+  pubsubname: crm-events
+  topic: crm.customer.deleted
+  routes:
+    default: /events/ingest
+  deadLetterTopic: crm.deadletter
+scopes:
+  - analytics-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: analytics-sales-lead-created
+spec:
+  pubsubname: crm-events
+  topic: crm.sales.lead-created
+  routes:
+    default: /events/ingest
+  deadLetterTopic: crm.deadletter
+scopes:
+  - analytics-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: analytics-sales-opportunity-stage-changed
+spec:
+  pubsubname: crm-events
+  topic: crm.sales.opportunity-stage-changed
+  routes:
+    default: /events/ingest
+  deadLetterTopic: crm.deadletter
+scopes:
+  - analytics-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: analytics-sales-opportunity-won
+spec:
+  pubsubname: crm-events
+  topic: crm.sales.opportunity-won
+  routes:
+    default: /events/ingest
+  deadLetterTopic: crm.deadletter
+scopes:
+  - analytics-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: analytics-sales-opportunity-lost
+spec:
+  pubsubname: crm-events
+  topic: crm.sales.opportunity-lost
+  routes:
+    default: /events/ingest
+  deadLetterTopic: crm.deadletter
+scopes:
+  - analytics-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: analytics-activity-task-due
+spec:
+  pubsubname: crm-events
+  topic: crm.activity.task-due
+  routes:
+    default: /events/ingest
+  deadLetterTopic: crm.deadletter
+scopes:
+  - analytics-service

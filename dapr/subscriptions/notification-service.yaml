@@ -1,0 +1,65 @@
+# Abonnements de notification-service : événements métier (Kafka) puis commandes (crm-notifications)
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: notification-user-created
+spec:
+  pubsubname: crm-events
+  topic: crm.auth.user-created
+  routes:
+    default: /events/user-created
+  deadLetterTopic: crm.deadletter
+scopes:
+  - notification-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: notification-opportunity-won
+spec:
+  pubsubname: crm-events
+  topic: crm.sales.opportunity-won
+  routes:
+    default: /events/opportunity-won
+  deadLetterTopic: crm.deadletter
+scopes:
+  - notification-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: notification-task-due
+spec:
+  pubsubname: crm-events
+  topic: crm.activity.task-due
+  routes:
+    default: /events/task-due
+  deadLetterTopic: crm.deadletter
+scopes:
+  - notification-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: notification-email-worker
+spec:
+  pubsubname: crm-notifications
+  topic: notifications.email
+  routes:
+    default: /events/notifications-email
+  deadLetterTopic: notifications.dlq
+scopes:
+  - notification-service
+---
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: notification-inapp-worker
+spec:
+  pubsubname: crm-notifications
+  topic: notifications.inapp
+  routes:
+    default: /events/notifications-inapp
+  deadLetterTopic: notifications.dlq
+scopes:
+  - notification-service

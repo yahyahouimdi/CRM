@@ -1,0 +1,13 @@
+# Abonnements de sales-service
+apiVersion: dapr.io/v2alpha1
+kind: Subscription
+metadata:
+  name: sales-customer-deleted
+spec:
+  pubsubname: crm-events
+  topic: crm.customer.deleted
+  routes:
+    default: /events/customer-deleted
+  deadLetterTopic: crm.deadletter
+scopes:
+  - sales-service

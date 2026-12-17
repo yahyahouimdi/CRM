@@ -1,0 +1,37 @@
+# Commandes de notification (file de travail) : nom logique « crm-notifications » -> RabbitMQ.
+# Variante par défaut. Les fichiers pubsub-redis.yaml et pubsub-aws-sqs.yaml portent le MÊME
+# nom : scripts/switch-broker.sh change de broker sans modifier ni reconstruire le code.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-notifications
+spec:
+  type: pubsub.rabbitmq
+  version: v1
+  metadata:
+    - name: protocol
+      value: "amqp"
+    - name: hostname
+      value: "rabbitmq"
+    - name: username
+      secretKeyRef:
+        name: RABBITMQ_USER
+        key: RABBITMQ_USER
+    - name: password
+      secretKeyRef:
+        name: RABBITMQ_PASSWORD
+        key: RABBITMQ_PASSWORD
+    - name: durable
+      value: "true"            # files persistantes
+    - name: deletedWhenUnused
+      value: "false"
+    - name: deliveryMode
+      value: "2"               # messages persistants
+    - name: prefetchCount
+      value: "10"
+    - name: enableDeadLetter
+      value: "true"            # échecs définitifs -> dead-letter exchange RabbitMQ
+scopes:
+  - notification-service
+auth:
+  secretStore: crm-secrets

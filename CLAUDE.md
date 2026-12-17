@@ -34,7 +34,7 @@ le résumé opérationnel.
 | Phase | Contenu | État |
 |---|---|---|
 | 0 | Cadrage, squelette, architecture, événements, ADR | terminé |
-| 1 | 6 services + frontend en local (Docker Compose + sidecars Dapr), tests | à faire |
+| 1 | 6 services + frontend en local (Docker Compose + sidecars Dapr), tests | terminé |
 | 2 | Kubernetes de base (kind, opérateurs de données, Kustomize) | à faire |
 | 3 | Dapr sur Kubernetes, résilience, bascule de broker | à faire |
 | 4 | Istio : mTLS, JWT, AuthorizationPolicy, canary, blue-green, shadowing | à faire |
@@ -103,15 +103,24 @@ dans le code tant qu'elle n'a pas été vérifiée).
 
 | Composant | Version | Vérifiée le |
 |---|---|---|
-| Java | 21 (LTS) | – |
-| Python | 3.12 | – |
-| Node | 20 LTS ou plus | – |
-| Spring Boot | à vérifier (≈ 4.1) | – |
-| Dapr | 1.19.3 (mTLS désactivé via `global.mtls.enabled=false`, ADR 0002) | 2026-12-17 |
+| Java (images) | `maven:3.9.16-eclipse-temurin-21-alpine` / `eclipse-temurin:21.0.13.1_2-jre-alpine` | 2026-12-17 |
+| Spring Boot / springdoc / logstash-encoder / JaCoCo | 4.2.0 / 3.3.0 / 9.0 / 0.8.16 | 2026-12-17 |
+| Python (image) | `python:3.12.16-slim` ; FastAPI 0.168.1, SQLAlchemy 2.1.10, Alembic 1.20.1 (cf. requirements.txt) | 2026-12-17 |
+| Node / frontend | `node:22.24.0-alpine`, React 19.3.1, Vite 8.4.4, TypeScript 6.0.3 (package.json exact) | 2026-12-17 |
+| Nginx | `nginxinc/nginx-unprivileged:1.31.7-alpine` | 2026-12-17 |
+| PostgreSQL / Kafka / RabbitMQ / Redis | `postgres:18.7-alpine` / `apache/kafka:4.4.0` (KRaft) / `rabbitmq:4.4.2-management-alpine` / `redis:8.6.10-alpine` | 2026-12-17 |
+| Mailpit (remplace MailHog, abandonné depuis 2020) / Kafka UI | `axllent/mailpit:v1.35.1` / `kafbat/kafka-ui:v1.5.1` | 2026-12-17 |
+| Dapr | 1.19.3 (`daprio/daprd:1.19.3`, mTLS désactivé via `global.mtls.enabled=false`, ADR 0002) | 2026-12-17 |
+| hadolint | `hadolint/hadolint:v2.16.1` | 2026-12-17 |
 | Istio | à vérifier (≈ 1.31) | – |
 | Strimzi, CloudNativePG, RabbitMQ Operator | à vérifier | – |
 | kube-prometheus-stack, Loki, Tempo, Kiali | à vérifier | – |
 | KEDA, Argo CD, Sealed Secrets | à vérifier | – |
+
+Notes Spring Boot 4 : starters modulaires (`spring-boot-starter-webmvc`, `-flyway`,
+`-security-oauth2-resource-server`, `-restclient`), Jackson 3 (`tools.jackson.*`),
+Testcontainers 2 (`org.testcontainers.postgresql.PostgreSQLContainer`).
+Sans JDK 21 local : `bash scripts/mvn-docker.sh <service> verify`.
 
 ## Arborescence
 

@@ -1,0 +1,34 @@
+# VARIANTE de « crm-notifications » sur AWS SNS/SQS (démo de l'abstraction Dapr, cloud).
+# Les identifiants AWS ne sont JAMAIS en clair : ils sont lus via le secret store
+# « crm-secrets » (variables d'environnement en local, Secret Kubernetes en cluster).
+# Nécessite un compte AWS : scripts/switch-broker.sh aws-sqs
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-notifications
+spec:
+  type: pubsub.aws.snssqs
+  version: v1
+  metadata:
+    - name: region
+      value: "eu-west-3"
+    - name: accessKey
+      secretKeyRef:
+        name: AWS_ACCESS_KEY_ID
+        key: AWS_ACCESS_KEY_ID
+    - name: secretKey
+      secretKeyRef:
+        name: AWS_SECRET_ACCESS_KEY
+        key: AWS_SECRET_ACCESS_KEY
+    - name: messageVisibilityTimeout
+      value: "30"
+    - name: messageRetryLimit
+      value: "5"
+    - name: sqsDeadLettersQueueName
+      value: "crm-notifications-dlq"
+    - name: messageReceiveLimit
+      value: "5"
+scopes:
+  - notification-service
+auth:
+  secretStore: crm-secrets

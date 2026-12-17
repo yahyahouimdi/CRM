@@ -1,0 +1,23 @@
+# VARIANTE de « crm-notifications » sur Redis Streams (démo de l'abstraction Dapr).
+# Même metadata.name que pubsub-rabbitmq.yaml : un seul des deux est chargé à la fois.
+# Activation : scripts/switch-broker.sh redis
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-notifications
+spec:
+  type: pubsub.redis
+  version: v1
+  metadata:
+    - name: redisHost
+      value: "redis:6379"
+    - name: redisPassword
+      secretKeyRef:
+        name: REDIS_PASSWORD
+        key: REDIS_PASSWORD
+    - name: maxLenApprox
+      value: "10000"
+scopes:
+  - notification-service
+auth:
+  secretStore: crm-secrets
