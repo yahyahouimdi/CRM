@@ -8,13 +8,18 @@ import tn.enit.crm.customer.domain.Customer;
 
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
-    /** Recherche plein texte simple sur le nom, la ville et le secteur. */
+    /**
+     * Recherche plein texte simple sur le nom, la ville et le secteur.
+     *
+     * @param pattern motif LIKE déjà en minuscules, jamais null ({@code "%"} = tout) : un paramètre
+     *                null dans {@code LOWER(?)} est typé {@code bytea} par PostgreSQL (erreur SQL)
+     */
     @Query("""
             SELECT c FROM Customer c
-            WHERE (:q IS NULL OR LOWER(c.name) LIKE LOWER(CONCAT('%', :q, '%'))
-                   OR LOWER(c.city) LIKE LOWER(CONCAT('%', :q, '%'))
-                   OR LOWER(c.industry) LIKE LOWER(CONCAT('%', :q, '%')))
+            WHERE (LOWER(c.name) LIKE :pattern
+                   OR LOWER(c.city) LIKE :pattern
+                   OR LOWER(c.industry) LIKE :pattern)
               AND (:ownerId IS NULL OR c.ownerId = :ownerId)
             """)
-    Page<Customer> search(String q, Long ownerId, Pageable pageable);
+    Page<Customer> search(String pattern, Long ownerId, Pageable pageable);
 }

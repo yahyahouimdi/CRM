@@ -52,6 +52,21 @@ class CustomerIntegrationTest {
                 .andExpect(jsonPath("$.totalPages").value(3));
     }
 
+    /**
+     * Régression constatée sur Kubernetes : après 5 exécutions, le pilote PostgreSQL passe en
+     * requête préparée côté serveur et un paramètre de recherche null était typé bytea
+     * ({@code function lower(bytea) does not exist}). On répète donc la liste sans filtre.
+     */
+    @Test
+    void listingWithoutFilterSurvivesServerSidePreparedStatements() throws Exception {
+        for (int i = 0; i < 8; i++) {
+            mvc.perform(get("/api/v1/customers").param("size", "1").with(as("COMMERCIAL", "3")))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/api/v1/customers").param("q", "%_").with(as("COMMERCIAL", "3")))
+                    .andExpect(status().isOk());
+        }
+    }
+
     @Test
     void createCustomerWritesOutboxEvent() throws Exception {
         long before = outbox.countByPublishedAtIsNull();
@@ -86,5 +101,21 @@ class CustomerIntegrationTest {
         mvc.perform(get("/api/v1/customers/1/contacts").with(as("COMMERCIAL", "3")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
+    void accessesToCustomerDataAreAudited() throws Exception {
+        mvc.perform(get("/api/v1/customers/2").with(as("COMMERCIAL", "3"))).andExpect(status().isOk());
+        mvc.perform(delete("/api/v1/customers/2").with(as("COMMERCIAL", "3"))).andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/v1/audit").param("customerId", "2").with(as("COMMERCIAL", "3")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/audit").param("customerId", "2").with(as("ADMIN", "1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].action").value("DELETE"))
+                .andExpect(jsonPath("$[0].httpStatus").value(403))
+                .andExpect(jsonPath("$[0].actorId").value(3))
+                .andExpect(jsonPath("$[1].action").value("READ"))
+                .andExpect(jsonPath("$[1].actorRoles").value("COMMERCIAL"));
     }
 }

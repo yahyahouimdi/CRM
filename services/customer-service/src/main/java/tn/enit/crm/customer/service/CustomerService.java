@@ -43,15 +43,15 @@ public class CustomerService {
         this.customers = customers;
         this.contacts = contacts;
         this.events = events;
-        // Métrique métier exposée à Prometheus : crm_customers_created_total
-        this.createdCounter = Counter.builder("crm_customers_created")
+        // Métrique métier exposée à Prometheus : crm_customer_creations_total (un nom finissant
+        // par « _created » est réservé par OpenMetrics : il serait exposé en crm_customers_total)
+        this.createdCounter = Counter.builder("crm_customer_creations")
                 .description("Nombre de clients créés").register(metrics);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<CustomerResponse> search(String q, Long ownerId, Pageable pageable) {
-        String query = (q == null || q.isBlank()) ? null : q.trim();
-        return PageResponse.of(customers.search(query, ownerId, pageable).map(CustomerResponse::from));
+        return PageResponse.of(customers.search(likePattern(q), ownerId, pageable).map(CustomerResponse::from));
     }
 
     @Transactional(readOnly = true)
@@ -122,6 +122,15 @@ public class CustomerService {
                 .orElseThrow(() -> new NotFoundException("Contact " + contactId + " introuvable"));
         contact.getCustomer().getContacts().remove(contact);
         contacts.delete(contact);
+    }
+
+    /** Motif LIKE insensible à la casse ; les jokers saisis par l'utilisateur sont neutralisés. */
+    static String likePattern(String q) {
+        if (q == null || q.isBlank()) {
+            return "%";
+        }
+        String escaped = q.trim().toLowerCase(java.util.Locale.ROOT).replace("%", "").replace("_", "");
+        return "%" + escaped + "%";
     }
 
     private Customer find(Long id) {

@@ -35,13 +35,13 @@ le résumé opérationnel.
 |---|---|---|
 | 0 | Cadrage, squelette, architecture, événements, ADR | terminé |
 | 1 | 6 services + frontend en local (Docker Compose + sidecars Dapr), tests | terminé |
-| 2 | Kubernetes de base (kind, opérateurs de données, Kustomize) | à faire |
-| 3 | Dapr sur Kubernetes, résilience, bascule de broker | à faire |
-| 4 | Istio : mTLS, JWT, AuthorizationPolicy, canary, blue-green, shadowing | à faire |
-| 5 | Observabilité : Prometheus, Grafana (4 dashboards), Loki, Tempo, Kiali, alertes | à faire |
-| 6 | Autoscaling : HPA + KEDA, tests k6 | à faire |
-| 7 | CI/CD GitHub Actions, GitOps Argo CD, DevSecOps (Trivy, Sealed Secrets, NetworkPolicy) | à faire |
-| 8 | RGPD, documentation finale, script de soutenance | à faire |
+| 2 | Kubernetes de base (kind, opérateurs de données, Kustomize) | terminé |
+| 3 | Dapr sur Kubernetes, résilience, bascule de broker | terminé |
+| 4 | Istio : mTLS, JWT, AuthorizationPolicy, canary, blue-green, shadowing | terminé |
+| 5 | Observabilité : Prometheus, Grafana (4 dashboards), Loki, Tempo, Kiali, alertes | terminé |
+| 6 | Autoscaling : HPA + KEDA, tests k6 | terminé |
+| 7 | CI/CD GitHub Actions, GitOps Argo CD, DevSecOps (Trivy, Sealed Secrets, NetworkPolicy) | terminé |
+| 8 | RGPD, documentation finale, script de soutenance | terminé |
 
 ## Architecture (résumé)
 
@@ -90,7 +90,7 @@ le résumé opérationnel.
 make help            # liste des cibles
 make compose-up      # environnement local Docker Compose (phase 1)
 make test            # tests de tous les services
-make up              # cluster kind + plateforme + application (phases 2+)
+make up              # cluster kind + plateforme + application (sans make : bash scripts/up.sh)
 make down            # supprime le cluster
 make demo-canary     # démos de déploiement Istio (phase 4)
 make load-test       # test de charge k6 (phase 6)
@@ -110,12 +110,14 @@ dans le code tant qu'elle n'a pas été vérifiée).
 | Nginx | `nginxinc/nginx-unprivileged:1.31.7-alpine` | 2026-12-17 |
 | PostgreSQL / Kafka / RabbitMQ / Redis | `postgres:18.7-alpine` / `apache/kafka:4.4.0` (KRaft) / `rabbitmq:4.4.2-management-alpine` / `redis:8.6.10-alpine` | 2026-12-17 |
 | Mailpit (remplace MailHog, abandonné depuis 2020) / Kafka UI | `axllent/mailpit:v1.35.1` / `kafbat/kafka-ui:v1.5.1` | 2026-12-17 |
-| Dapr | 1.19.3 (`daprio/daprd:1.19.3`, mTLS désactivé via `global.mtls.enabled=false`, ADR 0002) | 2026-12-17 |
+| Dapr | 1.19.3 (chart 1.19.3, dapr-dashboard 0.15.0, CLI 1.19.1) ; mTLS Dapr limité au port 50002 (ADR 0002 révisé) | 2026-12-23 |
 | hadolint | `hadolint/hadolint:v2.16.1` | 2026-12-17 |
-| Istio | à vérifier (≈ 1.31) | – |
-| Strimzi, CloudNativePG, RabbitMQ Operator | à vérifier | – |
-| kube-prometheus-stack, Loki, Tempo, Kiali | à vérifier | – |
-| KEDA, Argo CD, Sealed Secrets | à vérifier | – |
+| kind / Kubernetes / Helm | kind v0.33.0, `kindest/node:v1.36.4` (digest épinglé), Helm v4.3.3, metrics-server chart 3.14.0 (v0.9.2) | 2026-12-23 |
+| Istio | 1.32.2 (istioctl, mode sidecar) | 2026-12-23 |
+| Opérateurs de données | CloudNativePG chart 0.30.0 (opérateur 1.31.0, image `postgresql:18.7-minimal-trixie`), Strimzi 1.4.0 (Kafka 4.4.0, KRaft, API `kafka.strimzi.io/v1`), RabbitMQ Cluster Operator 2.23.3 (`rabbitmq:4.4.2-management`), cert-manager v1.22.0 | 2026-12-23 |
+| Observabilité | kube-prometheus-stack 96.9.4, Loki chart 7.7.0, Tempo chart 1.24.4 (2.10.11), Alloy chart 1.17.0, Kiali chart 2.36.1, redis_exporter v1.100.0 | 2026-12-23 |
+| KEDA / Argo CD / Sealed Secrets | KEDA chart 2.21.2, Argo CD chart 10.20.13 (v3.6.7), Sealed Secrets 0.41.2 (kubeseal 0.41.2) | 2026-12-23 |
+| Tests de charge / CI | `grafana/k6:2.4.0` ; actions GitHub épinglées dans `.github/workflows/` (checkout v7.0.1, trivy-action v0.36.0, kubeconform v0.8.0, kustomize 5.8.3) ; Checkstyle 14.5.0, SpotBugs plugin 4.10.5.0 | 2026-12-23 |
 
 Notes Spring Boot 4 : starters modulaires (`spring-boot-starter-webmvc`, `-flyway`,
 `-security-oauth2-resource-server`, `-restclient`), Jackson 3 (`tools.jackson.*`),
@@ -129,7 +131,7 @@ services/        code des 6 microservices + frontend
 dapr/components/ composants Dapr (pub/sub, state store, secret store)
 deploy/          Kustomize (base, overlays dev/prod/light), istio, data, autoscaling, argocd
 observability/   valeurs Helm, ServiceMonitors, PrometheusRules, dashboards JSON
-infra/           kind (cluster local), terraform (variante cloud)
+infra/           kind (cluster local), valeurs Helm de la plateforme (terraform : vide)
 scripts/         bootstrap, installation, démos, switch-broker
 tests/           e2e (scénarios bash), load (k6)
 docs/            architecture, événements, ADR, déploiement, supervision, gitops, RGPD, OSI, rapport

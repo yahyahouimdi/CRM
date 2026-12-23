@@ -66,8 +66,8 @@ LOCAL_TAG := dev
 LIGHT     ?=
 
 .PHONY: up down cluster seal-secrets platform k8s-images load-images deploy status e2e e2e-gdpr ui
-up: cluster seal-secrets platform k8s-images load-images deploy ## (phase 2+) Tout en une commande : cluster + plateforme + application
-	@echo "CRM : http://localhost:9080  (identifiants : .secrets/k8s.env) ; « make ui » pour les consoles"
+up: ## (phase 2+) Tout en une commande : cluster + plateforme + application (OVERLAY=light LIGHT=1 : 16 Go)
+	OVERLAY=$(OVERLAY) LIGHT=$(LIGHT) CLUSTER_NAME=$(CLUSTER_NAME) bash scripts/up.sh
 
 down: ## (phase 2) Supprime le cluster kind (les caches d'images sont conservés)
 	kind delete cluster --name $(CLUSTER_NAME)
@@ -107,7 +107,7 @@ ui: ## (phase 5) Port-forwards vers Grafana, Prometheus, Kiali, Argo CD, RabbitM
 	bash scripts/ui.sh
 
 # ---------------------------------------------------------------- démos (phases 2-7)
-.PHONY: switch-broker demo-rolling demo-canary demo-blue-green demo-shadowing demo-fault demo-selfheal demo-alert load-test
+.PHONY: switch-broker demo-rolling demo-canary demo-blue-green demo-shadowing demo-fault demo-gitops demo-selfheal demo-alert load-test
 switch-broker: ## (phase 3) Bascule le broker des notifications : make switch-broker BROKER=redis
 	bash scripts/switch-broker.sh $(BROKER) --k8s
 
@@ -128,6 +128,9 @@ demo-fault: ## (phase 4) Injection de latence et d'erreurs (Istio) ; « make dem
 
 demo-alert: ## (phase 5) Coupe une base PostgreSQL et attend l'alerte CRMDatabaseDown
 	bash scripts/demo-alert.sh
+
+demo-gitops: ## (phase 7) Argo CD sur un dépôt Git local (cluster) ; puis MODE=change ou MODE=revert
+	OVERLAY=$(OVERLAY) bash scripts/demo-gitops-local.sh $(MODE)
 
 demo-selfheal: ## (phase 7) Dérive manuelle corrigée par Argo CD
 	bash scripts/demo-selfheal.sh

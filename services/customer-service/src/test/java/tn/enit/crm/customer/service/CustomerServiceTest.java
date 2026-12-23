@@ -59,7 +59,7 @@ class CustomerServiceTest {
         assertThat(created.name()).isEqualTo("Acme");
         assertThat(created.ownerId()).isEqualTo(4L);
         verify(events).publish(eq(CustomerService.TOPIC_CREATED), eq("customer/10"), any());
-        assertThat(metrics.counter("crm_customers_created").count()).isEqualTo(1);
+        assertThat(metrics.counter("crm_customer_creations").count()).isEqualTo(1);
     }
 
     @Test
@@ -102,7 +102,7 @@ class CustomerServiceTest {
 
     @Test
     void searchTrimsBlankQueryToNull() {
-        when(customers.search(null, null, PageRequest.of(0, 20)))
+        when(customers.search("%", null, PageRequest.of(0, 20)))
                 .thenReturn(new PageImpl<>(List.of(customer(1, "A")), PageRequest.of(0, 20), 1));
 
         var page = service.search("   ", null, PageRequest.of(0, 20));
