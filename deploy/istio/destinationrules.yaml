@@ -1,0 +1,87 @@
+# Politiques de trafic côté client (appliquées par l'Envoy de l'appelant) :
+# subsets par version, équilibrage, limites de connexions, circuit breaker (outlierDetection),
+# et mTLS ISTIO_MUTUAL vers les services du mesh.
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: customer-service
+  namespace: crm
+spec:
+  host: customer-service
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    loadBalancer: { simple: LEAST_REQUEST }
+    connectionPool:
+      tcp: { maxConnections: 100, connectTimeout: 2s }
+      http: { http1MaxPendingRequests: 100, maxRequestsPerConnection: 0 }
+    outlierDetection:              # circuit breaker : éjecte un pod qui renvoie des 5xx en série
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+  subsets:
+    - { name: v1, labels: { version: v1 } }
+    - { name: v2, labels: { version: v2 } }
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: sales-service
+  namespace: crm
+spec:
+  host: sales-service
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    loadBalancer: { simple: LEAST_REQUEST }
+    connectionPool:
+      tcp: { maxConnections: 100, connectTimeout: 2s }
+      http: { http1MaxPendingRequests: 100, maxRequestsPerConnection: 0 }
+    outlierDetection:              # circuit breaker : éjecte un pod qui renvoie des 5xx en série
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+  subsets:
+    - { name: v1, labels: { version: v1 } }
+    - { name: v2, labels: { version: v2 } }
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: frontend
+  namespace: crm
+spec:
+  host: frontend
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    loadBalancer: { simple: LEAST_REQUEST }
+    connectionPool:
+      tcp: { maxConnections: 100, connectTimeout: 2s }
+      http: { http1MaxPendingRequests: 100, maxRequestsPerConnection: 0 }
+    outlierDetection:              # circuit breaker : éjecte un pod qui renvoie des 5xx en série
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+  subsets:
+    - { name: v1, labels: { version: v1 } }
+    - { name: v2, labels: { version: v2 } }
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: crm-default
+  namespace: crm
+spec:
+  host: "*.crm.svc.cluster.local"
+  trafficPolicy:
+    tls: { mode: ISTIO_MUTUAL }
+    loadBalancer: { simple: LEAST_REQUEST }
+    connectionPool:
+      tcp: { maxConnections: 100, connectTimeout: 2s }
+      http: { http1MaxPendingRequests: 100, maxRequestsPerConnection: 0 }
+    outlierDetection:              # circuit breaker : éjecte un pod qui renvoie des 5xx en série
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50

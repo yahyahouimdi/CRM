@@ -1,0 +1,28 @@
+# mTLS STRICT sur tout le namespace crm : un pod sans certificat Istio (hors mesh) ne peut
+# plus parler aux microservices. Chiffrement + authentification mutuelle (identité SPIFFE
+# dérivée du ServiceAccount).
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: crm
+spec:
+  mtls:
+    mode: STRICT
+---
+# Exception ciblée : istiod (hors mesh) télécharge le JWKS public d'auth-service pour valider
+# les JWT (RequestAuthentication). Le port 8080 d'auth-service accepte donc aussi le clair ;
+# l'AuthorizationPolicy d'auth-service n'autorise en clair QUE GET /.well-known/jwks.json.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: auth-service-jwks
+  namespace: crm
+spec:
+  selector:
+    matchLabels: { app: auth-service }
+  mtls:
+    mode: STRICT
+  portLevelMtls:
+    "8080":
+      mode: PERMISSIVE

@@ -1,0 +1,45 @@
+# Point d'entrée unique du CRM : Istio Ingress Gateway (http://localhost:9080 sur kind).
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: crm-gateway
+  namespace: crm
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+    - port: { number: 80, name: http, protocol: HTTP }
+      hosts: ["*"]
+---
+# Routage L7 : /api/v1/<ressource> -> microservice propriétaire, le reste -> frontend.
+# Les routes vers customer-service et frontend sont dans leurs propres VirtualServices
+# (démos canary et blue-green), délégués ici.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: crm-routes
+  namespace: crm
+spec:
+  hosts: ["*"]
+  gateways: [crm-gateway]
+  http:
+    - name: auth
+      match: [{ uri: { prefix: /api/v1/auth } }, { uri: { prefix: /api/v1/users } }, { uri: { exact: /.well-known/jwks.json } }]
+      route: [{ destination: { host: auth-service, port: { number: 8080 } } }]
+    - name: customer
+      match: [{ uri: { prefix: /api/v1/customers } }, { uri: { prefix: /api/v1/contacts } }, { uri: { prefix: /api/v1/audit } }]
+      delegate: { name: customer-service }
+    - name: sales
+      match: [{ uri: { prefix: /api/v1/leads } }, { uri: { prefix: /api/v1/opportunities } }]
+      delegate: { name: sales-service }
+    - name: activity
+      match: [{ uri: { prefix: /api/v1/activities } }]
+      route: [{ destination: { host: activity-service, port: { number: 8080 } } }]
+    - name: notification
+      match: [{ uri: { prefix: /api/v1/notifications } }]
+      route: [{ destination: { host: notification-service, port: { number: 8080 } } }]
+    - name: analytics
+      match: [{ uri: { prefix: /api/v1/analytics } }]
+      route: [{ destination: { host: analytics-service, port: { number: 8080 } } }]
+    - name: frontend
+      delegate: { name: frontend }

@@ -1,0 +1,131 @@
+# Autorisations Istio (RBAC du mesh), modèle « deny by default » sur le namespace crm :
+# une policy ALLOW vide = rien n'est autorisé, puis on ouvre explicitement chaque flux.
+# Identités = ServiceAccounts (SPIFFE : cluster.local/ns/<ns>/sa/<sa>), rôles = claim JWT « roles ».
+#
+# Remarque Dapr : la livraison Pub/Sub et les appels de l'application à son sidecar passent par
+# localhost (hors Envoy) ; l'invocation de service passe sidecar Dapr -> sidecar Dapr sur le port
+# 50002 (dapr-internal), autorisé ici entre ServiceAccounts du namespace crm.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-by-default
+  namespace: crm
+spec: {}
+---
+# Trafic utilisateur entrant par la Gateway : JWT obligatoire sauf login et JWKS.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-gateway-public
+  namespace: crm
+spec:
+  selector:
+    matchLabels: { app: auth-service }
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"] } }]
+      to: [{ operation: { methods: [POST], paths: [/api/v1/auth/login, /api/v1/auth/refresh] } }]
+    # JWKS public : aussi en clair pour istiod (cf. mtls.yaml) et pour les autres services
+    - to: [{ operation: { methods: [GET], paths: [/.well-known/jwks.json], ports: ["8080"] } }]
+    - from: [{ source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"], requestPrincipals: ["crm-auth/*"] } }]
+      to: [{ operation: { ports: ["8080"] } }]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: sales-service-gateway-authenticated
+  namespace: crm
+spec:
+  selector:
+    matchLabels: { app: sales-service }   # Istio n'accepte que matchLabels : une politique par service
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"], requestPrincipals: ["crm-auth/*"] } }]
+      to: [{ operation: { ports: ["8080"] } }]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: activity-service-gateway-authenticated
+  namespace: crm
+spec:
+  selector:
+    matchLabels: { app: activity-service }   # Istio n'accepte que matchLabels : une politique par service
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"], requestPrincipals: ["crm-auth/*"] } }]
+      to: [{ operation: { ports: ["8080"] } }]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: notification-service-gateway-authenticated
+  namespace: crm
+spec:
+  selector:
+    matchLabels: { app: notification-service }   # Istio n'accepte que matchLabels : une politique par service
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"], requestPrincipals: ["crm-auth/*"] } }]
+      to: [{ operation: { ports: ["8080"] } }]
+---
+# customer-service : lecture/écriture pour tout utilisateur authentifié, mais SUPPRESSION
+# (y compris droit à l'oubli) réservée aux rôles MANAGER et ADMIN.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: customer-service-rbac
+  namespace: crm
+spec:
+  selector:
+    matchLabels: { app: customer-service }
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"], requestPrincipals: ["crm-auth/*"] } }]
+      to: [{ operation: { ports: ["8080"], notMethods: [DELETE] } }]
+    - from: [{ source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"], requestPrincipals: ["crm-auth/*"] } }]
+      to: [{ operation: { ports: ["8080"], methods: [DELETE] } }]
+      when: [{ key: "request.auth.claims[roles]", values: [MANAGER, ADMIN] }]
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: customer-service-deny-delete
+  namespace: crm
+spec:
+  selector:
+    matchLabels: { app: customer-service }
+  action: DENY                    # évalué AVANT les ALLOW : refus explicite et lisible (403)
+  rules:
+    - to: [{ operation: { methods: [DELETE], ports: ["8080"] } }]
+      when: [{ key: "request.auth.claims[roles]", notValues: [MANAGER, ADMIN] }]
+---
+# analytics-service n'est joignable QUE depuis la Gateway (tableau de bord du frontend).
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: analytics-service-gateway-only
+  namespace: crm
+spec:
+  selector:
+    matchLabels: { app: analytics-service }
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account", "cluster.local/ns/crm/sa/frontend"], requestPrincipals: ["crm-auth/*"] } }]
+      to: [{ operation: { ports: ["8080"] } }]
+---
+# frontend : fichiers statiques, publics, uniquement via la Gateway.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: frontend-gateway-only
+  namespace: crm
+spec:
+  selector:
+    matchLabels: { app: frontend }
+  action: ALLOW
+  rules:
+    - from: [{ source: { principals: ["cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"] } }]
+# Appels daprd -> daprd (port 50002) : hors capture Envoy (annotation des Deployments),
+# chiffrés par le mTLS de Dapr et filtrés par la liste de contrôle d'accès Dapr
+# (dapr/kubernetes/config.yaml : refus par défaut, opérations autorisées par app-id).

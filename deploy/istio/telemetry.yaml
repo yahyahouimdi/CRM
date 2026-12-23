@@ -1,0 +1,11 @@
+# Traces Envoy envoyées à Tempo (fournisseur otel-tempo déclaré dans meshConfig), 100 %
+# d'échantillonnage pour la démo (prod : 1 à 10 %).
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: mesh-default
+  namespace: istio-system
+spec:
+  tracing:
+    - providers: [{ name: otel-tempo }]
+      randomSamplingPercentage: 100

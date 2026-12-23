@@ -1,0 +1,12 @@
+# Configuration Istio du namespace crm (phase 4). Appliquée après Istio et l'application :
+#   kubectl apply -k deploy/istio
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - mtls.yaml
+  - request-authentication.yaml
+  - authorization-policies.yaml
+  - gateway.yaml
+  - virtualservices.yaml
+  - destinationrules.yaml
+  - telemetry.yaml

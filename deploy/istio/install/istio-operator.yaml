@@ -1,0 +1,64 @@
+# Installation d'Istio 1.32.2 par istioctl (istioctl install -f ...), mode SIDECAR
+# (compatible avec les sidecars Dapr). Profil « default » : istiod + Ingress Gateway.
+apiVersion: install.istio.io/v1alpha1
+kind: IstioOperator
+metadata:
+  name: crm-istio
+  namespace: istio-system
+spec:
+  profile: default
+  meshConfig:
+    accessLogFile: /dev/stdout          # journaux d'accès Envoy (collectés par Alloy -> Loki)
+    accessLogEncoding: JSON
+    # Format sans adresse IP du client ni User-Agent (RGPD : minimisation des données dans
+    # les logs) ; trace_id présent pour la corrélation logs <-> traces.
+    accessLogFormat: |
+      {"time":"%START_TIME%","method":"%REQ(:METHOD)%","path":"%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%","protocol":"%PROTOCOL%","status":"%RESPONSE_CODE%","flags":"%RESPONSE_FLAGS%","duration_ms":"%DURATION%","bytes_sent":"%BYTES_SENT%","upstream_cluster":"%UPSTREAM_CLUSTER%","authority":"%REQ(:AUTHORITY)%","request_id":"%REQ(X-REQUEST-ID)%","traceparent":"%REQ(TRACEPARENT)%","x_crm_version":"%RESP(X-CRM-VERSION)%"}
+    enablePrometheusMerge: true         # métriques applicatives + Envoy fusionnées sur :15020
+    enableTracing: true
+    defaultConfig:
+      holdApplicationUntilProxyStarts: true   # l'application (et daprd) démarre après Envoy
+      tracing: {}
+    extensionProviders:
+      - name: otel-tempo                # traces Envoy -> Tempo (OTLP/gRPC), activées par Telemetry
+        opentelemetry:
+          service: tempo.observability.svc.cluster.local
+          port: 4317
+    defaultProviders:
+      tracing: [otel-tempo]
+      metrics: [prometheus]             # à redonner : redéfinir defaultProviders retire le défaut (istio_requests_total)
+  components:
+    pilot:
+      k8s:
+        replicaCount: 1                 # cluster local : pas d'autoscaling d'istiod (mémoire)
+        resources:
+          requests: { cpu: 50m, memory: 256Mi }
+    ingressGateways:
+      - name: istio-ingressgateway
+        enabled: true
+        k8s:
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+          service:
+            type: NodePort              # kind : NodePort publié sur l'hôte (infra/kind/cluster.yaml)
+            ports:
+              - { name: status-port, port: 15021, targetPort: 15021 }
+              - { name: http2, port: 80, targetPort: 8080, nodePort: 30080 }
+              - { name: https, port: 443, targetPort: 8443, nodePort: 30443 }
+          nodeSelector:
+            ingress-ready: "true"       # sur le control-plane, seul nœud qui publie 30080 sur l'hôte
+          tolerations:
+            - { key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule }
+  values:
+    global:
+      proxy:
+        resources:
+          requests: { cpu: 10m, memory: 48Mi }
+          limits: { cpu: 500m, memory: 256Mi }
+    gateways:
+      istio-ingressgateway:
+        autoscaleEnabled: false         # 1 réplica (cluster local)
+    pilot:
+      autoscaleEnabled: false
+      env:
+        PILOT_JWT_ENABLE_REMOTE_JWKS: "false"   # istiod récupère le JWKS d'auth-service (cf. mtls.yaml)

@@ -1,0 +1,67 @@
+# Démo BLUE-GREEN : frontend « green » (v2) déployé à côté de « blue » (v1), testé via
+# l'en-tête x-crm-preview: green, puis bascule instantanée de 100 % du trafic.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend-green
+  namespace: crm
+  labels:
+    app: frontend
+    version: v2
+    app.kubernetes.io/part-of: crm
+    crm.enit.tn/demo: "true"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5          # historique des ReplicaSets pour « kubectl rollout undo »
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                  # un pod de plus pendant la mise à jour
+      maxUnavailable: 0            # jamais en dessous du nombre de réplicas : zéro interruption
+  selector:
+    matchLabels:
+      app: frontend
+      version: v2
+  template:
+    metadata:
+      labels:
+        app: frontend
+        version: v2
+      annotations:
+        kubectl.kubernetes.io/default-container: frontend
+    spec:
+      serviceAccountName: frontend
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: frontend
+          image: crm/frontend:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8080 }
+          envFrom:
+            - configMapRef: { name: frontend-config }
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: nginx-conf, mountPath: /etc/nginx/conf.d }   # configuration générée au démarrage (envsubst)
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: nginx-conf, emptyDir: {} }

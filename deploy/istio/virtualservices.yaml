@@ -1,0 +1,46 @@
+# VirtualServices délégués (hosts vides) : c'est ici que les scripts de démo changent les
+# poids (canary), la version active (blue-green) ou ajoutent le mirroring (shadowing).
+# L'en-tête de réponse x-crm-version indique la version qui a répondu.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: customer-service
+  namespace: crm
+spec:
+  http:
+    - name: customer-canary
+      route:
+        - destination: { host: customer-service, subset: v1, port: { number: 8080 } }
+          weight: 100
+          headers: { response: { set: { x-crm-version: v1 } } }
+        - destination: { host: customer-service, subset: v2, port: { number: 8080 } }
+          weight: 0
+          headers: { response: { set: { x-crm-version: v2 } } }
+      timeout: 10s
+      retries: { attempts: 3, perTryTimeout: 3s, retryOn: "5xx,reset,connect-failure,retriable-4xx" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: sales-service
+  namespace: crm
+spec:
+  http:
+    - name: sales
+      route:
+        - destination: { host: sales-service, subset: v1, port: { number: 8080 } }
+          headers: { response: { set: { x-crm-version: v1 } } }
+      timeout: 10s
+      retries: { attempts: 3, perTryTimeout: 3s, retryOn: "5xx,reset,connect-failure" }
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: frontend
+  namespace: crm
+spec:
+  http:
+    - name: frontend-active        # blue = v1 (frontend), green = v2 (frontend-green)
+      route:
+        - destination: { host: frontend, subset: v1, port: { number: 8080 } }
+          headers: { response: { set: { x-crm-version: v1 } } }

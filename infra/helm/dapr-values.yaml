@@ -12,3 +12,4 @@ global:
     # par Dapr (certificats SPIFFE émis par dapr-sentry). Tout le reste du trafic : mTLS Istio.
     # Révision de l'ADR 0002 (phase 3).
     enabled: true
+# Scheduler : 3 réplicas imposés par le chart 1.19.3 (quorum etcd intégré, non paramétrable).

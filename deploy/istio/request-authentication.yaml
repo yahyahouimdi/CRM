@@ -1,0 +1,29 @@
+# Validation des JWT RS256 émis par auth-service (issuer crm-auth, audience crm), au niveau de
+# l'Ingress Gateway ET de chaque microservice (défense en profondeur : les services les
+# valident aussi eux-mêmes). Un JWT invalide -> 401 ; l'absence de JWT est traitée par les
+# AuthorizationPolicies.
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata:
+  name: crm-jwt
+  namespace: crm
+spec:
+  jwtRules:
+    - issuer: crm-auth
+      audiences: [crm]
+      jwksUri: http://auth-service.crm.svc.cluster.local:8080/.well-known/jwks.json
+      forwardOriginalToken: true
+---
+apiVersion: security.istio.io/v1
+kind: RequestAuthentication
+metadata:
+  name: crm-jwt-gateway
+  namespace: istio-system
+spec:
+  selector:
+    matchLabels: { istio: ingressgateway }
+  jwtRules:
+    - issuer: crm-auth
+      audiences: [crm]
+      jwksUri: http://auth-service.crm.svc.cluster.local:8080/.well-known/jwks.json
+      forwardOriginalToken: true
