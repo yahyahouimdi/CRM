@@ -1,0 +1,34 @@
+# Valeurs Helm d'Argo CD v3.6.7 (chart 10.20.13) : CD en GitOps PULL.
+# Argo CD tourne DANS le cluster et tire l'état désiré depuis Git : la CI n'a aucun accès au cluster.
+configs:
+  params:
+    server.insecure: true            # UI en HTTP derrière kubectl port-forward (cluster local)
+    timeout.reconciliation: 60s      # détection des nouveaux commits (en prod : webhook Git)
+  cm:
+    # Statut de santé des ressources Istio / Dapr / opérateurs affiché dans l'UI
+    resource.exclusions: |
+      - apiGroups: ["cilium.io"]
+        kinds: ["CiliumIdentity"]
+        clusters: ["*"]
+dex: { enabled: false }
+notifications: { enabled: false }
+applicationSet: { replicas: 1 }
+controller:
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 768Mi }
+  metrics:
+    enabled: true
+    serviceMonitor: { enabled: true }
+repoServer:
+  resources:
+    requests: { cpu: 20m, memory: 128Mi }
+    limits: { memory: 512Mi }
+server:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }
+redis:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }

@@ -1,0 +1,55 @@
+# Qualité et sécurité des manifests (IaC) : build Kustomize de chaque overlay, validation des
+# schémas (kubeconform) et scan Trivy des erreurs de configuration (échec si CRITICAL).
+name: manifests
+
+on:
+  push:
+    branches: [main]
+    paths: ["deploy/**", "dapr/**", "observability/**", "infra/**", ".github/workflows/manifests.yml"]
+  pull_request:
+    paths: ["deploy/**", "dapr/**", "observability/**", "infra/**", ".github/workflows/manifests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: imranismail/setup-kustomize@v3.0.0
+        with: { kustomize-version: "5.8.3" }
+      - name: Build des overlays et des couches
+        run: |
+          mkdir -p rendered
+          for o in dev prod light; do kustomize build deploy/overlays/$o > rendered/app-$o.yaml; done
+          kustomize build deploy/data > rendered/data.yaml
+          kustomize build deploy/overlays/prod/data > rendered/data-prod.yaml
+          kustomize build deploy/istio > rendered/istio.yaml
+          kustomize build deploy/security > rendered/security.yaml
+          kustomize build observability > rendered/observability.yaml
+          kustomize build observability/dashboards > rendered/dashboards.yaml
+          for f in observability/dashboards/*.json; do python3 -m json.tool "$f" > /dev/null; done
+      - name: Validation des schémas (kubeconform, CRD comprises)
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -summary -ignore-missing-schemas \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            rendered/*.yaml
+      - name: Scan Trivy des manifests (misconfigurations CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: rendered
+          severity: CRITICAL
+          exit-code: "1"
+      - name: Scan Trivy des secrets en clair dans le dépôt
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          exit-code: "1"

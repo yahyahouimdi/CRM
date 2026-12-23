@@ -1,0 +1,22 @@
+# CI/CD de notification-service : déclenchée uniquement si ses fichiers changent (monorepo).
+name: ci-notification-service
+
+on:
+  push:
+    branches: [main]
+    paths: ["services/notification-service/**", ".github/workflows/ci-notification-service.yml", ".github/workflows/_service.yml"]
+  pull_request:
+    paths: ["services/notification-service/**", ".github/workflows/ci-notification-service.yml", ".github/workflows/_service.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  security-events: write
+
+jobs:
+  pipeline:
+    uses: ./.github/workflows/_service.yml
+    with:
+      service: notification-service
+      stack: python

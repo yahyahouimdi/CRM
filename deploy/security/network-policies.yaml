@@ -1,0 +1,141 @@
+# NetworkPolicies (filtrage L3/L4, appliqué par le CNI : kindnet sur kind, Calico/Cilium en cloud).
+# Modèle « deny all » par namespace puis ouvertures EXPLICITES, flux par flux.
+# Complémentaire d'Istio : Istio contrôle l'identité et le L7 (mTLS, JWT, méthodes),
+# les NetworkPolicies bloquent au niveau réseau ce qui ne doit jamais circuler (défense en profondeur).
+#
+# ============================================================== namespace crm (microservices)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: crm
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: crm
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: {} }]          # services du CRM entre eux (via Envoy / Dapr, mTLS Istio)
+  egress:
+    - to: [{ podSelector: {} }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-from-platform
+  namespace: crm
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    # Istio Ingress Gateway (trafic utilisateur) et istiod (récupération du JWKS d'auth-service)
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: istio-system } } }]
+      ports: [{ port: 8080, protocol: TCP }]
+    # Prometheus : métriques fusionnées Envoy+application (15020) et métriques Dapr (9090)
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: observability } } }]
+      ports: [{ port: 15020, protocol: TCP }, { port: 9090, protocol: TCP }]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-platform-and-data
+  namespace: crm
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    # DNS
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    # Plans de contrôle Istio (xDS, certificats) et Dapr (opérateur, placement, scheduler, injecteur)
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: istio-system } } }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: dapr-system } } }]
+    # Couche données : une ouverture par protocole
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: crm-data } } }]
+      ports:
+        - { port: 5432, protocol: TCP }    # PostgreSQL (CloudNativePG)
+        - { port: 9092, protocol: TCP }    # Kafka (Strimzi)
+        - { port: 5672, protocol: TCP }    # RabbitMQ AMQP
+        - { port: 6379, protocol: TCP }    # Redis
+        - { port: 1025, protocol: TCP }    # SMTP Mailpit
+    # Traces vers Tempo (OTLP)
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: observability } } }]
+      ports: [{ port: 4317, protocol: TCP }, { port: 9411, protocol: TCP }]
+    # API Kubernetes (secret store Dapr « kubernetes ») ; 443 sortant aussi pour AWS SQS (variante cloud)
+    - ports: [{ port: 443, protocol: TCP }, { port: 6443, protocol: TCP }]
+---
+# ============================================================== namespace crm-data (données)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: crm-data
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-intra-namespace
+  namespace: crm-data
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ podSelector: {} }]          # réplication Kafka/PostgreSQL, exporters
+  egress:
+    - to: [{ podSelector: {} }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - ports: [{ port: 443, protocol: TCP }, { port: 6443, protocol: TCP }]   # API Kubernetes (instance manager CNPG)
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-crm-services
+  namespace: crm-data
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: crm } } }]
+      ports:
+        - { port: 5432, protocol: TCP }
+        - { port: 9092, protocol: TCP }
+        - { port: 5672, protocol: TCP }
+        - { port: 6379, protocol: TCP }
+        - { port: 1025, protocol: TCP }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-operators-and-observability
+  namespace: crm-data
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    # Opérateurs : pilotage des instances (statut CNPG :8000, API d'admin Kafka, management RabbitMQ)
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: cnpg-system } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: strimzi } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: rabbitmq-system } }
+    # KEDA : longueur des files RabbitMQ (API management) et lag Kafka
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: keda } } }]
+      ports: [{ port: 15672, protocol: TCP }, { port: 9092, protocol: TCP }]
+    # Prometheus (exporters), Alertmanager (SMTP Mailpit), Grafana/équipe (UI Mailpit, RabbitMQ)
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: observability } } }]
+      ports:
+        - { port: 9187, protocol: TCP }    # exporter PostgreSQL (CNPG)
+        - { port: 9404, protocol: TCP }    # Kafka exporter
+        - { port: 15692, protocol: TCP }   # RabbitMQ Prometheus
+        - { port: 9121, protocol: TCP }    # redis_exporter
+        - { port: 1025, protocol: TCP }    # SMTP (alertes e-mail)

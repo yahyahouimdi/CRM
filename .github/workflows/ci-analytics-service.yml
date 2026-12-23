@@ -1,0 +1,22 @@
+# CI/CD de analytics-service : déclenchée uniquement si ses fichiers changent (monorepo).
+name: ci-analytics-service
+
+on:
+  push:
+    branches: [main]
+    paths: ["services/analytics-service/**", ".github/workflows/ci-analytics-service.yml", ".github/workflows/_service.yml"]
+  pull_request:
+    paths: ["services/analytics-service/**", ".github/workflows/ci-analytics-service.yml", ".github/workflows/_service.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  security-events: write
+
+jobs:
+  pipeline:
+    uses: ./.github/workflows/_service.yml
+    with:
+      service: analytics-service
+      stack: python

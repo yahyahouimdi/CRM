@@ -1,0 +1,6 @@
+# Sécurité réseau (phase 7) : NetworkPolicies « deny all » + ouvertures explicites.
+#   kubectl apply -k deploy/security
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - network-policies.yaml

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Faux positifs connus de SpotBugs avec Spring et JPA (injection par constructeur, entités). -->
+<FindBugsFilter>
+  <Match>
+    <!-- Beans Spring injectés : stocker la référence reçue est voulu -->
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <Match>
+    <!-- Constructeurs de beans qui lèvent une exception de configuration -->
+    <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+  </Match>
+</FindBugsFilter>

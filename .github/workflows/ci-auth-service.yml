@@ -1,0 +1,22 @@
+# CI/CD de auth-service : déclenchée uniquement si ses fichiers changent (monorepo).
+name: ci-auth-service
+
+on:
+  push:
+    branches: [main]
+    paths: ["services/auth-service/**", ".github/workflows/ci-auth-service.yml", ".github/workflows/_service.yml"]
+  pull_request:
+    paths: ["services/auth-service/**", ".github/workflows/ci-auth-service.yml", ".github/workflows/_service.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  security-events: write
+
+jobs:
+  pipeline:
+    uses: ./.github/workflows/_service.yml
+    with:
+      service: auth-service
+      stack: java

@@ -1,0 +1,147 @@
+# Pipeline CI/CD réutilisable d'un microservice (appelé par ci-<service>.yml).
+#   lint -> tests unitaires + intégration (Testcontainers) -> build de l'image -> scan Trivy
+#   -> push GHCR (tag = SHA court) -> mise à jour du tag dans deploy/overlays/dev (GitOps)
+# Le déploiement lui-même est fait par Argo CD (approche PULL) : la CI n'a AUCUN accès au cluster.
+name: service-pipeline
+
+on:
+  workflow_call:
+    inputs:
+      service: { required: true, type: string }   # ex. customer-service
+      stack: { required: true, type: string }     # java | python | node
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  SERVICE_DIR: services/${{ inputs.service }}
+
+jobs:
+  lint-test:
+    name: Lint et tests (${{ inputs.service }})
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Lint du Dockerfile (hadolint)
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: ${{ env.SERVICE_DIR }}/Dockerfile
+
+      # ---------------------------------------------------------------- Java
+      - if: inputs.stack == 'java'
+        uses: actions/setup-java@v6.3.0
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - if: inputs.stack == 'java'
+        name: Checkstyle + SpotBugs + tests (JUnit, Testcontainers) + couverture JaCoCo >= 70 %
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: mvn -B -ntp -Plint verify
+
+      # ---------------------------------------------------------------- Python
+      - if: inputs.stack == 'python'
+        uses: actions/setup-python@v7.1.0
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: "${{ env.SERVICE_DIR }}/requirements*.txt" }
+      - if: inputs.stack == 'python'
+        name: ruff + bandit + pytest (unitaires, Testcontainers, couverture >= 70 %)
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: |
+          pip install -r requirements-dev.txt
+          ruff check .
+          bandit -q -r app
+          pytest -q
+
+      # ---------------------------------------------------------------- Frontend
+      - if: inputs.stack == 'node'
+        uses: actions/setup-node@v7.2.0
+        with: { node-version: "22.24.0", cache: npm, cache-dependency-path: "${{ env.SERVICE_DIR }}/package-lock.json" }
+      - if: inputs.stack == 'node'
+        name: ESLint + Vitest + build
+        working-directory: ${{ env.SERVICE_DIR }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm test
+          npm run build
+
+  image:
+    name: Image, scan Trivy, push GHCR
+    needs: lint-test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write          # push vers GHCR avec le GITHUB_TOKEN (aucun secret à gérer)
+      security-events: write   # rapport Trivy dans l'onglet Security
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - id: meta
+        name: Nom et tag de l'image
+        run: |
+          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          repo="$(echo '${{ github.event.repository.name }}' | tr '[:upper:]' '[:lower:]')"
+          echo "image=${REGISTRY}/${owner}/${repo}/${{ inputs.service }}" >> "$GITHUB_OUTPUT"
+          echo "tag=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4.4.1
+      - name: Build (chargée localement pour le scan)
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: ${{ env.SERVICE_DIR }}
+          load: true
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+          cache-from: type=gha,scope=${{ inputs.service }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.service }}
+      - name: Scan Trivy (échec si vulnérabilité CRITICAL corrigeable)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: Rapport Trivy complet (SARIF, HIGH et CRITICAL)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy.sarif
+          exit-code: "0"
+      - if: always()
+        uses: github/codeql-action/upload-sarif@v4.39.7
+        with: { sarif_file: trivy.sarif, category: "trivy-${{ inputs.service }}" }
+      - name: Connexion à GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push (tag immuable = SHA court du commit)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker push "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}"
+
+  gitops:
+    name: "GitOps : nouveau tag dans deploy/overlays/dev"
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write          # commit du nouveau tag (Argo CD le détecte et synchronise)
+    concurrency: { group: gitops-dev, cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: imranismail/setup-kustomize@v3.0.0
+        with: { kustomize-version: "5.8.3" }
+      - name: kustomize edit set image + commit
+        run: |
+          cd deploy/overlays/dev
+          kustomize edit set image "crm/${{ inputs.service }}=${{ needs.image.outputs.image }}:${{ needs.image.outputs.tag }}"
+          git config user.name "crm-ci[bot]"
+          git config user.email "crm-ci@users.noreply.github.com"
+          git commit -am "chore(gitops): ${{ inputs.service }} -> ${{ needs.image.outputs.tag }} [skip ci]"
+          for i in 1 2 3 4 5; do git pull --rebase && git push && exit 0; sleep $((i * 3)); done
+          exit 1

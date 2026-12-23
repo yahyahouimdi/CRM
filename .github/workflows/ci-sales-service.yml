@@ -1,0 +1,22 @@
+# CI/CD de sales-service : déclenchée uniquement si ses fichiers changent (monorepo).
+name: ci-sales-service
+
+on:
+  push:
+    branches: [main]
+    paths: ["services/sales-service/**", ".github/workflows/ci-sales-service.yml", ".github/workflows/_service.yml"]
+  pull_request:
+    paths: ["services/sales-service/**", ".github/workflows/ci-sales-service.yml", ".github/workflows/_service.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  security-events: write
+
+jobs:
+  pipeline:
+    uses: ./.github/workflows/_service.yml
+    with:
+      service: sales-service
+      stack: java

@@ -1,0 +1,21 @@
+# Application RACINE (pattern « app of apps ») : Argo CD lit deploy/argocd/apps et crée les
+# Applications enfants. Seul objet appliqué à la main (kubectl apply -f), tout le reste vient de Git.
+# Remplacer CHANGE-ME par le propriétaire du dépôt GitHub (scripts/demo-gitops-local.sh le fait
+# automatiquement pour un dépôt Git local).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: crm-root
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/CHANGE-ME/crm-cloud-native.git
+    targetRevision: main
+    path: deploy/argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
