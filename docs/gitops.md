@@ -49,17 +49,26 @@ Chaque application : `automated: { prune: true, selfHeal: true }`, réessais ave
 - **GitHub** : remplacer `CHANGE-ME` par le propriétaire du dépôt dans
   `deploy/argocd/root-app.yaml` et `deploy/argocd/apps/*.yaml`, pousser, puis
   `bash scripts/install-platform.sh argocd` applique la racine.
-- **Hors ligne (soutenance)** : `bash scripts/demo-gitops-local.sh` démarre un serveur
-  Git (`git daemon`) dans le namespace `argocd`, y pousse ce dépôt en remplaçant les
-  `repoURL`, puis applique l'application racine.
+- **Hors ligne (soutenance)** : `OVERLAY=light bash scripts/demo-gitops-local.sh` démarre
+  un serveur Git (`git daemon`, image Argo CD) dans le namespace `argocd`, y envoie un
+  clone de ce dépôt (`repoURL` réécrits, `crm-app` pointé sur l'overlay choisi), puis
+  applique l'application racine. L'envoi passe par un `git bundle` transmis avec
+  `kubectl exec -i` : un `git push` à travers `kubectl port-forward` se bloque sous
+  Windows. Seul l'état **commité** est envoyé.
 
 ## 3. Démos
 
+Résultat vérifié en local (2026-12-23) : 7 Applications `Synced` / `Healthy` (`crm-root`,
+`crm-app`, `crm-data`, `crm-istio`, `crm-security`, `crm-observability`,
+`crm-dashboards`). Une modification de Git n'est vue qu'au cycle de réconciliation suivant
+(`timeout.reconciliation: 60s` + gigue) ; une dérive dans le cluster est corrigée presque
+immédiatement.
+
 | Démo | Commande | Ce qu'on observe |
 |---|---|---|
-| Nouvelle version par Git | modifier `services/customer-service`, commit, push | CI verte → commit `chore(gitops)` → Argo CD `OutOfSync` puis `Synced`, rolling update |
-| Self-heal | `bash scripts/demo-selfheal.sh` | `kubectl set image` manuel → dérive détectée → image de Git restaurée sans intervention |
-| Rollback par Git | `git revert <commit>` + push (local : `bash scripts/demo-gitops-local.sh revert`) | Argo CD revient à la version précédente ; l'historique Git **est** le journal des déploiements |
+| Nouvelle version par Git | GitHub : modifier `services/customer-service`, commit, push. Local : `OVERLAY=light bash scripts/demo-gitops-local.sh change` | CI verte → commit `chore(gitops)` → Argo CD `OutOfSync` puis `Synced`, rolling update (mesuré en local : 2 min) |
+| Self-heal | `bash scripts/demo-selfheal.sh` | `kubectl set image` manuel → dérive détectée → image de Git restaurée sans intervention (mesuré : 2 s, Argo CD surveille les ressources) |
+| Rollback par Git | `git revert <commit>` + push (local : `OVERLAY=light bash scripts/demo-gitops-local.sh revert`) | Argo CD revient à la version précédente (mesuré : 2 min) ; l'historique Git **est** le journal des déploiements |
 | Prune | supprimer un manifest de Git | la ressource disparaît du cluster |
 
 ## 4. Secrets : Sealed Secrets
