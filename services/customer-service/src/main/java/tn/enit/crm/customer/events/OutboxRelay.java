@@ -44,7 +44,8 @@ public class OutboxRelay {
     public void relay() {
         for (OutboxEvent event : outbox.lockNextBatch(batchSize)) {
             try {
-                dapr.publishCloudEvent(event.getPubsub(), event.getTopic(), toCloudEvent(event), event.getSubject());
+                dapr.publishCloudEvent(event.getPubsub(), event.getTopic(), toCloudEvent(event), event.getSubject(),
+                        event.getTraceparent());
                 event.markPublished();
                 LOG.info("Événement publié topic={} id={}", event.getTopic(), event.getId());
             } catch (RuntimeException e) {

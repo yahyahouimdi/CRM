@@ -1,0 +1,22 @@
+# Tempo (traces distribuées) : reçoit les spans OTLP d'Envoy (Istio) et des sidecars Dapr.
+# metrics-generator : calcule le graphe de services et l'écrit dans Prometheus.
+tempo:
+  repository: grafana/tempo
+  tag: "2.10.11"
+  retention: 48h
+  receivers:
+    otlp:
+      protocols:
+        grpc: { endpoint: "0.0.0.0:4317" }
+        http: { endpoint: "0.0.0.0:4318" }
+    zipkin:
+      endpoint: "0.0.0.0:9411"
+  metricsGenerator:
+    enabled: true
+    remoteWriteUrl: http://kps-prometheus.observability.svc.cluster.local:9090/api/v1/write
+  resources:
+    requests: { cpu: 25m, memory: 128Mi }
+    limits: { memory: 512Mi }
+persistence:
+  enabled: true
+  size: 2Gi

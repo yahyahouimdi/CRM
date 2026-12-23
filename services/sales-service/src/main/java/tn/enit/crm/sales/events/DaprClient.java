@@ -25,9 +25,15 @@ public class DaprClient {
     }
 
     /** Publie une enveloppe CloudEvent complète : Dapr conserve alors notre {@code id}. */
-    public void publishCloudEvent(String pubsub, String topic, Map<String, Object> cloudEvent, String partitionKey) {
+    public void publishCloudEvent(String pubsub, String topic, Map<String, Object> cloudEvent, String partitionKey,
+                                  String traceparent) {
         http.post()
                 .uri("/v1.0/publish/{pubsub}/{topic}?metadata.partitionKey={key}", pubsub, topic, partitionKey)
+                .headers(h -> {
+                    if (traceparent != null) {
+                        h.set("traceparent", traceparent); // rattache la publication à la trace d'origine
+                    }
+                })
                 .contentType(CLOUDEVENTS_JSON)
                 .body(cloudEvent)
                 .retrieve()

@@ -67,3 +67,27 @@ def test_invalid_or_unknown_events_are_dropped(client):
 def test_empty_dashboard(client):
     kpi = client.get("/api/v1/analytics/dashboard").json()
     assert kpi["wonRevenue"] == 0 and kpi["conversionRate"] == 0.0 and kpi["activityByOwner"] == []
+
+
+def test_business_metrics_reflect_pipeline(client, session_factory):
+    from prometheus_client import CollectorRegistry, generate_latest
+
+    from app.services.business_metrics import PipelineCollector
+
+    send(client, "crm.sales.opportunity-won", {"opportunityId": 1, "customerId": 1, "ownerId": 3, "amount": 1000,
+                                               "occurredAt": "2026-12-02T10:00:00Z"})
+    registry = CollectorRegistry()
+    registry.register(PipelineCollector(session_factory))
+    text = generate_latest(registry).decode()
+    assert 'crm_pipeline_opportunities{stage="WON"} 1.0' in text
+    assert "crm_won_revenue 1000.0" in text
+    assert "crm_conversion_rate 1.0" in text
+
+
+def test_business_metrics_survive_database_errors():
+    from app.services.business_metrics import PipelineCollector
+
+    def broken():
+        raise RuntimeError("base indisponible")
+
+    assert list(PipelineCollector(broken).collect()) == []

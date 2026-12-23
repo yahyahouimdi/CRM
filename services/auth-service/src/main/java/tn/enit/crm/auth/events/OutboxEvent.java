@@ -40,6 +40,10 @@ public class OutboxEvent {
     @Column(nullable = false)
     private int attempts;
 
+    /** Contexte de trace W3C de la requête d'origine (null hors requête HTTP). */
+    @Column(length = 55)
+    private String traceparent;
+
     protected OutboxEvent() {
     }
 
@@ -50,6 +54,15 @@ public class OutboxEvent {
         this.subject = subject;
         this.payload = payload;
         this.createdAt = Instant.now();
+    }
+
+    public OutboxEvent(String pubsub, String topic, String subject, String payload, String traceparent) {
+        this(pubsub, topic, subject, payload);
+        this.traceparent = traceparent;
+    }
+
+    public String getTraceparent() {
+        return traceparent;
     }
 
     public UUID getId() {

@@ -1,0 +1,11 @@
+# Configuration de supervision versionnée (appliquée après kube-prometheus-stack) :
+# collecte (PodMonitor/ServiceMonitor) et règles d'alerte (PrometheusRule).
+# Les dashboards ont leur propre kustomization (observability/dashboards).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../deploy/secrets/observability     # SealedSecret grafana-admin
+  - monitors/istio.yaml
+  - monitors/dapr.yaml
+  - monitors/data.yaml
+  - rules/crm-rules.yaml

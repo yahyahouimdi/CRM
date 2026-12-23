@@ -1,0 +1,141 @@
+# Règles Prometheus du CRM.
+#  - Recording rules : indicateurs pré-calculés (latence p95, taux d'erreurs, Apdex) réutilisés
+#    par les dashboards et les alertes.
+#  - Monitoring 1.0 : alertes à SEUILS FIXES (descriptif : « ça va mal maintenant »).
+#  - Monitoring 2.0 : alertes PRÉDICTIVES (predict_linear) et par écart à la normale
+#    (« ça va mal tourner » / « ce n'est pas normal pour cette heure »).
+# Chaque alerte indique dans « action » la réaction prévue (automatique ou humaine) :
+# c'est la différence entre monitoring (observer) et supervision (agir), cf. docs/supervision.md.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: crm-rules
+  namespace: observability
+spec:
+  groups:
+    # ------------------------------------------------------------------ indicateurs
+    - name: crm.recording
+      interval: 30s
+      rules:
+        - record: crm:requests:rate5m
+          expr: sum by (destination_workload) (rate(istio_requests_total{reporter="destination", destination_workload_namespace="crm"}[5m]))
+        - record: crm:requests_5xx:ratio5m
+          expr: |
+            sum by (destination_workload) (rate(istio_requests_total{reporter="destination", destination_workload_namespace="crm", response_code=~"5.."}[5m]))
+            / clamp_min(sum by (destination_workload) (rate(istio_requests_total{reporter="destination", destination_workload_namespace="crm"}[5m])), 1e-9)
+        - record: crm:request_duration_ms:p95_5m
+          expr: histogram_quantile(0.95, sum by (destination_workload, le) (rate(istio_request_duration_milliseconds_bucket{reporter="destination", destination_workload_namespace="crm"}[5m])))
+        # Apdex (T = 250 ms) : satisfaits < T, tolérés < 4T, frustrés au-delà
+        - record: crm:apdex:5m
+          expr: |
+            (
+              sum(rate(istio_request_duration_milliseconds_bucket{reporter="source", source_workload="istio-ingressgateway", le="250.0"}[5m]))
+              + sum(rate(istio_request_duration_milliseconds_bucket{reporter="source", source_workload="istio-ingressgateway", le="1000.0"}[5m]))
+            ) / 2 / clamp_min(sum(rate(istio_request_duration_milliseconds_count{reporter="source", source_workload="istio-ingressgateway"}[5m])), 1e-9)
+        - record: crm:kafka_consumergroup_lag:sum
+          # clamp_min : kafka-exporter renvoie -1 pour une partition sans offset commité
+          expr: sum by (consumergroup, topic) (clamp_min(kafka_consumergroup_lag{topic=~"crm\\..*"}, 0))
+
+    # ------------------------------------------------------------------ Monitoring 1.0 : seuils
+    - name: crm.monitoring-1.0
+      rules:
+        - alert: CRMHighCPU
+          expr: |
+            sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{namespace=~"crm|crm-data", container!=""}[5m]))
+            / sum by (namespace, pod) (kube_pod_container_resource_limits{namespace=~"crm|crm-data", resource="cpu"}) > 0.9
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "CPU > 90 % de la limite pour {{ $labels.pod }}"
+            action: "Automatique : le HPA ajoute des réplicas (max 8). Humain : vérifier la charge (k6, pic métier)."
+        - alert: CRMHigh5xxRate
+          expr: crm:requests_5xx:ratio5m > 0.05
+          for: 2m
+          labels: { severity: critical, team: metier }
+          annotations:
+            summary: "{{ $labels.destination_workload }} : {{ $value | humanizePercentage }} d'erreurs 5xx"
+            action: "Automatique : retries Istio + éjection des pods fautifs (outlierDetection). Humain : rollback (kubectl rollout undo / git revert)."
+        - alert: CRMPodCrashLooping
+          expr: max by (namespace, pod, container) (kube_pod_container_status_waiting_reason{namespace=~"crm|crm-data", reason="CrashLoopBackOff"}) > 0
+          for: 1m
+          labels: { severity: critical }
+          annotations:
+            summary: "{{ $labels.pod }} ({{ $labels.container }}) redémarre en boucle"
+            action: "Automatique : la liveness probe redémarre le conteneur. Humain : kubectl logs --previous."
+        - alert: CRMServiceUnavailable
+          expr: kube_deployment_status_replicas_available{namespace="crm"} == 0
+          for: 1m
+          labels: { severity: critical, team: metier }
+          annotations:
+            summary: "Aucun pod prêt pour {{ $labels.deployment }} (dépendance, base de données ?)"
+            action: "Automatique : readiness probe = retrait du trafic. Humain : vérifier la base et les logs."
+        - alert: CRMDatabaseDown
+          expr: |
+            cnpg_collector_up == 0
+            or absent_over_time(cnpg_collector_up{cluster="auth-db"}[1m])
+            or absent_over_time(cnpg_collector_up{cluster="customer-db"}[1m])
+            or absent_over_time(cnpg_collector_up{cluster="sales-db"}[1m])
+            or absent_over_time(cnpg_collector_up{cluster="activity-db"}[1m])
+            or absent_over_time(cnpg_collector_up{cluster="analytics-db"}[1m])
+          for: 1m
+          labels: { severity: critical }
+          annotations:
+            summary: "Base PostgreSQL {{ $labels.cluster }} indisponible"
+            action: "Automatique : CloudNativePG recrée l'instance / bascule sur un réplica. Humain : kubectl cnpg status."
+        - alert: CRMKafkaConsumerLagHigh
+          expr: crm:kafka_consumergroup_lag:sum > 100
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Lag Kafka {{ $value }} pour {{ $labels.consumergroup }} sur {{ $labels.topic }}"
+            action: "Automatique : KEDA augmente analytics-service. Humain : vérifier les erreurs du consommateur."
+        - alert: CRMRabbitQueueGrowing
+          expr: sum by (queue) (rabbitmq_detailed_queue_messages_ready) > 100 and sum by (queue) (deriv(rabbitmq_detailed_queue_messages_ready[10m])) > 0
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "File RabbitMQ {{ $labels.queue }} qui grossit ({{ $value }} messages)"
+            action: "Automatique : KEDA augmente notification-service. Humain : vérifier le serveur SMTP."
+        - alert: CRMLoginFailuresSpike
+          expr: sum(rate(crm_auth_logins_total{result="failure"}[5m])) * 60 > 10
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "Plus de 10 échecs de connexion par minute (force brute ?)"
+            action: "Humain : analyser les logs d'auth-service (IP masquées), bloquer à la Gateway si besoin."
+
+    # ------------------------------------------------------------------ Monitoring 2.0 : prédictif
+    - name: crm.monitoring-2.0
+      rules:
+        - alert: CRMVolumeFillingUpIn24h
+          expr: |
+            predict_linear(kubelet_volume_stats_available_bytes{namespace=~"crm-data|observability"}[6h], 24 * 3600) < 0
+            and kubelet_volume_stats_available_bytes{namespace=~"crm-data|observability"} / kubelet_volume_stats_capacity_bytes < 0.5
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Le volume {{ $labels.persistentvolumeclaim }} sera plein dans moins de 24 h"
+            action: "Humain (planification) : agrandir le PVC (CloudNativePG : spec.storage.size) ou purger."
+        - alert: CRMKafkaLagWillExplode
+          expr: predict_linear(crm:kafka_consumergroup_lag:sum[30m], 3600) > 1000
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: "Le lag de {{ $labels.consumergroup }} dépassera 1000 messages d'ici 1 h"
+            action: "Automatique : KEDA (scale sur le lag). Humain : augmenter les partitions si KEDA est au maximum."
+        - alert: CRMLatencyAboveHourlyNormal
+          expr: |
+            crm:request_duration_ms:p95_5m > 1.5 * avg_over_time(crm:request_duration_ms:p95_5m[1h])
+            and crm:request_duration_ms:p95_5m > 200
+          for: 5m
+          labels: { severity: warning, team: metier }
+          annotations:
+            summary: "Latence p95 de {{ $labels.destination_workload }} 50 % au-dessus de sa moyenne horaire"
+            action: "Humain : corréler avec les traces (Tempo) et les déploiements récents (canary ?)."
+        - alert: CRMApdexDegraded
+          expr: crm:apdex:5m < 0.85
+          for: 10m
+          labels: { severity: warning, team: metier }
+          annotations:
+            summary: "Satisfaction des utilisateurs (Apdex) à {{ $value | humanize }}"
+            action: "Humain : tableau de bord « Ressenti utilisateur », endpoints les plus lents."

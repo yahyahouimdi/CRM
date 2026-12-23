@@ -42,7 +42,7 @@ class OutboxRelayTest {
 
         relay.relay();
 
-        verify(dapr).publishCloudEvent(eq("crm-events"), eq("crm.test.created"), anyMap(), eq("thing/1"));
+        verify(dapr).publishCloudEvent(eq("crm-events"), eq("crm.test.created"), anyMap(), eq("thing/1"), any());
         assertThat(e.getPublishedAt()).isNotNull();
     }
 
@@ -52,12 +52,23 @@ class OutboxRelayTest {
         OutboxEvent second = new OutboxEvent("crm-events", "t2", "a/1", "{}");
         when(repo.lockNextBatch(10)).thenReturn(List.of(first, second));
         doThrow(new IllegalStateException("sidecar indisponible"))
-                .when(dapr).publishCloudEvent(eq("crm-events"), eq("t1"), anyMap(), any());
+                .when(dapr).publishCloudEvent(eq("crm-events"), eq("t1"), anyMap(), any(), any());
 
         relay.relay();
 
         assertThat(first.getPublishedAt()).isNull();
         assertThat(first.getAttempts()).isEqualTo(1);
-        verify(dapr, never()).publishCloudEvent(eq("crm-events"), eq("t2"), anyMap(), any());
+        verify(dapr, never()).publishCloudEvent(eq("crm-events"), eq("t2"), anyMap(), any(), any());
+    }
+
+    @Test
+    void forwardsOriginalTraceparentToDapr() {
+        String tp = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+        OutboxEvent e = new OutboxEvent("crm-events", "crm.test.created", "thing/1", "{}", tp);
+        when(repo.lockNextBatch(10)).thenReturn(List.of(e));
+
+        relay.relay();
+
+        verify(dapr).publishCloudEvent(eq("crm-events"), eq("crm.test.created"), anyMap(), eq("thing/1"), eq(tp));
     }
 }

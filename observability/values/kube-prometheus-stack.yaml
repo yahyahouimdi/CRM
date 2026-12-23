@@ -1,0 +1,121 @@
+# kube-prometheus-stack 96.9.4 : Prometheus (métriques), Alertmanager (alertes), Grafana
+# (tableaux de bord), node-exporter et kube-state-metrics (supervision technique).
+fullnameOverride: kps
+
+# Composants du control plane non joignables sur kind : désactivés pour éviter de fausses alertes
+kubeEtcd: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+
+prometheus:
+  prometheusSpec:
+    retention: 3d
+    scrapeInterval: 15s
+    # Lire TOUS les ServiceMonitor/PodMonitor/PrometheusRule du cluster (pas seulement ceux du chart)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    enableRemoteWriteReceiver: true        # Tempo (metrics-generator) y écrit le graphe de services
+    enableFeatures: [exemplar-storage]     # liens métrique -> trace dans Grafana
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1536Mi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources: { requests: { storage: 5Gi } }
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 128Mi }
+  config:
+    global:
+      resolve_timeout: 5m
+      smtp_smarthost: mailpit.crm-data.svc.cluster.local:1025   # alertes visibles dans Mailpit
+      smtp_from: alertmanager@crm.local
+      smtp_require_tls: false
+    route:
+      receiver: equipe-exploitation
+      group_by: [alertname, namespace, severity]
+      group_wait: 30s
+      group_interval: 2m
+      repeat_interval: 4h
+      routes:
+        - receiver: "null"
+          matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+        - receiver: equipe-metier           # alertes de ressenti utilisateur / métier
+          matchers: ['team = "metier"']
+    receivers:
+      - name: "null"
+      - name: equipe-exploitation
+        email_configs:
+          - to: exploitation@crm.local
+            send_resolved: true
+      - name: equipe-metier
+        email_configs:
+          - to: responsables-fonctionnels@crm.local
+            send_resolved: true
+    inhibit_rules:
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity = "warning"']
+        equal: [alertname, namespace]
+
+grafana:
+  admin:
+    existingSecret: grafana-admin          # SealedSecret (deploy/secrets/observability)
+    userKey: admin-user
+    passwordKey: admin-password
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 768Mi }   # Grafana 13 : < 512 Mi = démarrage en boucle (mémoire saturée)
+  env:
+    # Pas de téléchargement de plugins au démarrage (cluster parfois hors ligne ; les sources
+    # Prometheus, Loki et Tempo sont intégrées à Grafana)
+    GF_PLUGINS_PREINSTALL_DISABLED: "true"
+  defaultDashboardsTimezone: browser
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard             # ConfigMaps générés depuis observability/dashboards/*.json
+      labelValue: "1"
+      searchNamespace: ALL
+      folderAnnotation: grafana_folder
+      provider: { foldersFromFilesStructure: true }
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      url: http://loki.observability.svc.cluster.local:3100
+      jsonData:
+        derivedFields:                     # trace_id des logs JSON -> trace Tempo
+          - name: trace_id
+            matcherRegex: '"trace_id":"(\w+)"'
+            datasourceUid: tempo
+            url: "$${__value.raw}"
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      url: http://tempo.observability.svc.cluster.local:3200
+      jsonData:
+        tracesToLogsV2: { datasourceUid: loki, filterByTraceID: true }
+        serviceMap: { datasourceUid: prometheus }
+        nodeGraph: { enabled: true }
+        lokiSearch: { datasourceUid: loki }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 192Mi }
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }
+    limits: { memory: 64Mi }
+prometheusOperator:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 256Mi }

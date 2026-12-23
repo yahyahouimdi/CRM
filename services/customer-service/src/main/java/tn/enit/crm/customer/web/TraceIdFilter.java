@@ -22,17 +22,24 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class TraceIdFilter extends OncePerRequestFilter {
 
     static final String MDC_KEY = "trace_id";
+    /** En-tête W3C complet, recopié dans l'outbox pour prolonger la trace jusqu'aux consommateurs. */
+    public static final String MDC_TRACEPARENT = "traceparent";
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String traceId = extractTraceId(request.getHeader("traceparent"));
         MDC.put(MDC_KEY, traceId);
+        String traceparent = request.getHeader("traceparent");
+        if (traceparent != null) {
+            MDC.put(MDC_TRACEPARENT, traceparent);
+        }
         response.setHeader("X-Trace-Id", traceId);
         try {
             chain.doFilter(request, response);
         } finally {
             MDC.remove(MDC_KEY);
+            MDC.remove(MDC_TRACEPARENT);
         }
     }
 

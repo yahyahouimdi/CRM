@@ -1,0 +1,44 @@
+# Métriques Istio : Envoy de chaque pod du mesh sur :15020/stats/prometheus. Grâce à la fusion
+# (meshConfig.enablePrometheusMerge), ce point de collecte expose AUSSI les métriques de
+# l'application (Actuator / FastAPI), métriques métier crm_* comprises, sans percer le mTLS.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: envoy-stats
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames: [crm, istio-system]
+  selector:
+    matchExpressions:
+      - { key: istio-prometheus-ignore, operator: DoesNotExist }
+  jobLabel: envoy-stats
+  podMetricsEndpoints:
+    - path: /stats/prometheus
+      interval: 15s
+      relabelings:
+        - { action: keep, sourceLabels: [__meta_kubernetes_pod_container_name], regex: istio-proxy }
+        - { action: keep, sourceLabels: [__meta_kubernetes_pod_annotationpresent_prometheus_io_scrape] }
+        - action: replace
+          regex: (\d+);((([0-9]+?)(\.|$)){4})
+          replacement: $2:$1
+          sourceLabels: [__meta_kubernetes_pod_annotation_prometheus_io_port, __meta_kubernetes_pod_ip]
+          targetLabel: __address__
+        - { action: replace, sourceLabels: [__meta_kubernetes_pod_label_app], targetLabel: app }
+        - { action: replace, sourceLabels: [__meta_kubernetes_pod_label_version], targetLabel: version }
+        - { action: replace, sourceLabels: [__meta_kubernetes_namespace], targetLabel: namespace }
+        - { action: replace, sourceLabels: [__meta_kubernetes_pod_name], targetLabel: pod }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: istiod
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames: [istio-system]
+  selector:
+    matchLabels: { istio: pilot }
+  endpoints:
+    - port: http-monitoring
+      interval: 30s

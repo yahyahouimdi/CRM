@@ -1,0 +1,70 @@
+# Métriques de la couche données (namespace crm-data).
+# PostgreSQL : exporter intégré aux pods CloudNativePG (:9187).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cnpg-clusters
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames: [crm-data]
+  selector:
+    matchExpressions:
+      - { key: cnpg.io/cluster, operator: Exists }
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      relabelings:
+        - { action: replace, sourceLabels: [__meta_kubernetes_pod_label_cnpg_io_cluster], targetLabel: cluster }
+---
+# Kafka : Kafka Exporter de Strimzi (lag des consumer groups, offsets par topic).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: kafka-exporter
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames: [crm-data]
+  selector:
+    matchLabels:
+      strimzi.io/kind: Kafka
+      strimzi.io/name: crm-kafka-kafka-exporter
+  podMetricsEndpoints:
+    - port: tcp-prometheus
+      interval: 30s
+---
+# RabbitMQ : plugin rabbitmq_prometheus (:15692), métriques détaillées par file.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rabbitmq
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames: [crm-data]
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: rabbitmq
+  endpoints:
+    - port: prometheus
+      interval: 30s
+    - port: prometheus
+      path: /metrics/detailed
+      params: { family: [queue_coarse_metrics] }
+      interval: 30s
+---
+# Redis : redis_exporter (sidecar du StatefulSet, :9121).
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: redis
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames: [crm-data]
+  selector:
+    matchLabels: { app: redis }
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s

@@ -1,0 +1,12 @@
+# Profil léger (LIGHT=1) : rétention et mémoire réduites.
+prometheus:
+  prometheusSpec:
+    retention: 12h
+    resources:
+      requests: { cpu: 50m, memory: 384Mi }
+      limits: { memory: 1Gi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources: { requests: { storage: 2Gi } }

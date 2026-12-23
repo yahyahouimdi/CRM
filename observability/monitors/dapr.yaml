@@ -1,0 +1,33 @@
+# Métriques Dapr : sidecars daprd (:9090, exclu de l'interception Envoy) et control plane.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: dapr-sidecars
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames: [crm]
+  selector:
+    matchExpressions:
+      - { key: dapr.io/app-id, operator: Exists }
+  podMetricsEndpoints:
+    - port: dapr-metrics
+      path: /
+      interval: 30s
+      relabelings:
+        - { action: replace, sourceLabels: [__meta_kubernetes_pod_label_app], targetLabel: app }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: dapr-control-plane
+  namespace: observability
+spec:
+  namespaceSelector:
+    matchNames: [dapr-system]
+  selector:
+    matchExpressions:
+      - { key: app.kubernetes.io/part-of, operator: In, values: [dapr] }
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s

@@ -1,0 +1,21 @@
+# Dashboards Grafana versionnés -> ConfigMaps détectés par le sidecar de Grafana
+# (label grafana_dashboard=1), rangés dans le dossier « CRM ».
+# Régénérer les JSON : node observability/dashboards/src/generate.mjs
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: observability
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"
+  annotations:
+    grafana_folder: CRM
+configMapGenerator:
+  - name: dashboard-crm-technique
+    files: [technique.json]
+  - name: dashboard-crm-ressenti-utilisateur
+    files: [ressenti-utilisateur.json]
+  - name: dashboard-crm-service-mesh
+    files: [service-mesh.json]
+  - name: dashboard-crm-metier
+    files: [metier.json]

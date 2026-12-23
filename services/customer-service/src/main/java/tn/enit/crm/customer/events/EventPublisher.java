@@ -31,6 +31,7 @@ public class EventPublisher {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void publish(String topic, String subject, Object data) {
-        outbox.save(new OutboxEvent(pubsub, topic, subject, mapper.writeValueAsString(data)));
+        outbox.save(new OutboxEvent(pubsub, topic, subject, mapper.writeValueAsString(data),
+                org.slf4j.MDC.get("traceparent")));
     }
 }

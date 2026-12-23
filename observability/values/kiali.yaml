@@ -1,0 +1,23 @@
+# Kiali : topologie du mesh (graphe des appels, cadenas mTLS, répartition canary).
+auth:
+  strategy: anonymous        # cluster local de démonstration ; en prod : openid / token
+deployment:
+  view_only_mode: false
+  resources:
+    requests: { cpu: 10m, memory: 64Mi }
+    limits: { memory: 256Mi }
+external_services:
+  prometheus:
+    url: http://kps-prometheus.observability.svc.cluster.local:9090
+  grafana:
+    enabled: true
+    internal_url: http://kps-grafana.observability.svc.cluster.local
+    external_url: http://localhost:3001
+  tracing:
+    enabled: true
+    provider: tempo
+    internal_url: http://tempo.observability.svc.cluster.local:3200
+    use_grpc: false
+    external_url: http://localhost:3001
+server:
+  web_root: /kiali
