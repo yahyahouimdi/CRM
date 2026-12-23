@@ -5,6 +5,7 @@ import logging
 
 from fastapi import APIRouter, Depends, Request
 from prometheus_client import Counter
+from starlette.concurrency import run_in_threadpool
 
 from app.api.analytics import CACHE_KEY
 from app.core.config import get_settings
@@ -23,9 +24,15 @@ def get_dapr() -> DaprClient:
     return DaprClient()
 
 
+# Les traitements (SQLAlchemy, appels HTTP au sidecar, SMTP) sont synchrones : exécutés dans
+# le pool de threads de Starlette pour ne pas bloquer la boucle d'événements d'uvicorn (sinon
+# chaque événement reçu fige toutes les requêtes API et les sondes du pod).
 @router.post("/ingest")
 async def ingest(request: Request, dapr: DaprClient = Depends(get_dapr)):
-    cloud_event = await request.json()
+    return await run_in_threadpool(process, await request.json(), dapr)
+
+
+def process(cloud_event: dict, dapr: DaprClient) -> dict:
     event_id = str(cloud_event.get("id"))
     topic = topic_of(cloud_event)
     handler = HANDLERS.get(topic or "")

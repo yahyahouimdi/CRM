@@ -22,8 +22,12 @@ def install_common(app: FastAPI, readiness_check: Callable[[], bool]) -> None:
             trace_id_var.reset(token)
 
     @app.get("/health/live", include_in_schema=False)
-    def live():
-        """Liveness : le processus répond (sinon Kubernetes redémarre le conteneur)."""
+    async def live():
+        """Liveness : le processus répond (sinon Kubernetes redémarre le conteneur).
+
+        async : exécutée sur la boucle d'événements, elle ne passe pas par le pool de threads
+        des handlers synchrones ; sous charge, ce pool saturé ferait échouer la sonde et
+        Kubernetes redémarrerait un processus pourtant sain."""
         return {"status": "UP"}
 
     @app.get("/health/ready", include_in_schema=False)

@@ -7,6 +7,7 @@ kind: Kustomization
 resources:
   - ../../base
   - ../../secrets/crm
+  - ../../autoscaling            # HPA + KEDA (CRD KEDA installées par install-platform.sh)
 images:
   - name: crm/auth-service
     newTag: dev

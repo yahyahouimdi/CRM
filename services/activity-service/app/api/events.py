@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.dapr import DaprClient
 from app.core.db import get_session_factory
@@ -19,6 +20,10 @@ from app.services import activities as service
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/events", include_in_schema=False)
+
+# Les traitements (SQLAlchemy, appels HTTP au sidecar, SMTP) sont synchrones : exécutés dans
+# le pool de threads de Starlette pour ne pas bloquer la boucle d'événements d'uvicorn (sinon
+# chaque événement reçu fige toutes les requêtes API et les sondes du pod).
 
 
 def get_guard() -> IdempotencyGuard:
@@ -49,9 +54,9 @@ def handle(cloud_event: dict[str, Any], guard: IdempotencyGuard, action: Callabl
 
 @router.post("/opportunity-won")
 async def opportunity_won(request: Request, guard: IdempotencyGuard = Depends(get_guard)):
-    return handle(await request.json(), guard, service.on_opportunity_won)
+    return await run_in_threadpool(handle, await request.json(), guard, service.on_opportunity_won)
 
 
 @router.post("/customer-deleted")
 async def customer_deleted(request: Request, guard: IdempotencyGuard = Depends(get_guard)):
-    return handle(await request.json(), guard, service.on_customer_deleted)
+    return await run_in_threadpool(handle, await request.json(), guard, service.on_customer_deleted)

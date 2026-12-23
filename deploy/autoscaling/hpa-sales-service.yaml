@@ -1,0 +1,32 @@
+# HPA (autoscaling/v2) de sales-service : la supervision qui AGIT. metrics-server mesure CPU et
+# mémoire ; au-delà de 70 % des requests CPU (ou 80 % mémoire), Kubernetes ajoute des pods.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: sales-service
+  namespace: crm
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: sales-service
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+    # Pas de métrique mémoire : la JVM (et Python) ne rend pas sa mémoire au système,
+    # un HPA sur la mémoire monterait sans jamais redescendre (ADR 0010).
+  behavior:
+    scaleUp:
+      # 60 s : le pic de CPU du démarrage d'une JVM (nouveau pod, rollout) ne doit pas
+      # déclencher à lui seul un scale-out (sinon emballement : démarrage -> CPU -> scale-out)
+      stabilizationWindowSeconds: 60
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 45 }
+    scaleDown:
+      stabilizationWindowSeconds: 120      # redescendre prudemment (évite le « yo-yo »)
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 30 }

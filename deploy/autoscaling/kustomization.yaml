@@ -1,0 +1,9 @@
+# Autoscaling (phase 6) : HPA natifs + ScaledObjects KEDA. Inclus par les overlays dev/prod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - hpa-customer-service.yaml
+  - hpa-sales-service.yaml
+  - hpa-activity-service.yaml
+  - keda-notification-service.yaml
+  - keda-analytics-service.yaml

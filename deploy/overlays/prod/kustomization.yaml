@@ -5,6 +5,7 @@ kind: Kustomization
 resources:
   - ../../base
   - ../../secrets/crm
+  - ../../autoscaling            # HPA + KEDA (CRD KEDA installées par install-platform.sh)
 replicas:
   - { name: auth-service, count: 3 }
   - { name: customer-service, count: 3 }

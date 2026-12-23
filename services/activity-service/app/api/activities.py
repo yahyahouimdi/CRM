@@ -1,7 +1,7 @@
 """API REST /api/v1/activities."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.db import get_session
@@ -19,8 +19,10 @@ def _out(activity) -> dict:
 @router.get("", summary="Liste filtrable (commercial, client, opportunité, statut)")
 def list_activities(ownerId: int | None = None, customerId: int | None = None,  # noqa: N803
                     opportunityId: int | None = None, completed: bool | None = None,  # noqa: N803
+                    page: int = Query(0, ge=0), size: int = Query(50, ge=1, le=200),
                     session: Session = Depends(get_session), _: CurrentUser = Depends(get_current_user)):
-    return [_out(a) for a in service.list_activities(session, ownerId, customerId, opportunityId, completed)]
+    return [_out(a) for a in service.list_activities(session, ownerId, customerId, opportunityId,
+                                                                completed, page, size)]
 
 
 @router.get("/{activity_id}")

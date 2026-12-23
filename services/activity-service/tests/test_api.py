@@ -37,3 +37,13 @@ def test_event_endpoint_is_idempotent(client, fake_dapr):
 def test_health_and_metrics(client):
     assert client.get("/health/live").json() == {"status": "UP"}
     assert "http_requests_total" in client.get("/metrics").text or client.get("/metrics").status_code == 200
+
+
+def test_listing_is_paginated(client):
+    for i in range(3):
+        client.post("/api/v1/activities", json={"type": "CALL", "subject": f"Appel {i}", "customerId": 7})
+    first = client.get("/api/v1/activities", params={"customerId": 7, "size": 2}).json()
+    second = client.get("/api/v1/activities", params={"customerId": 7, "size": 2, "page": 1}).json()
+    assert len(first) == 2 and len(second) == 1
+    assert {a["id"] for a in first}.isdisjoint(a["id"] for a in second)
+    assert client.get("/api/v1/activities", params={"size": 500}).status_code == 400

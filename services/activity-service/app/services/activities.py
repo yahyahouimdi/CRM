@@ -22,7 +22,8 @@ REMINDABLE_TYPES = ("TASK", "CALL", "MEETING")
 
 
 def list_activities(session: Session, owner_id: int | None = None, customer_id: int | None = None,
-                    opportunity_id: int | None = None, completed: bool | None = None) -> list[Activity]:
+                    opportunity_id: int | None = None, completed: bool | None = None,
+                    page: int = 0, size: int = 50) -> list[Activity]:
     query = select(Activity)
     if owner_id is not None:
         query = query.where(Activity.owner_id == owner_id)
@@ -32,7 +33,9 @@ def list_activities(session: Session, owner_id: int | None = None, customer_id: 
         query = query.where(Activity.opportunity_id == opportunity_id)
     if completed is not None:
         query = query.where(Activity.completed == completed)
-    return list(session.scalars(query.order_by(Activity.due_at.is_(None), Activity.due_at, Activity.id.desc())))
+    # Pagination côté SQL : sans elle, chaque appel renvoyait toute la table (coût croissant).
+    query = query.order_by(Activity.due_at.is_(None), Activity.due_at, Activity.id.desc())
+    return list(session.scalars(query.offset(page * size).limit(size)))
 
 
 def get_activity(session: Session, activity_id: int) -> Activity:

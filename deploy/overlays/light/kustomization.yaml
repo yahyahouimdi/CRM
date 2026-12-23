@@ -2,6 +2,8 @@
 # réduites. À combiner avec LIGHT=1 pour install-platform.sh (Loki/Tempo désactivés,
 # Prometheus avec rétention courte). Les PDB passent à maxUnavailable: 1 sinon un drain
 # serait bloqué avec une seule réplica.
+# Autoscaling plafonné à 2 réplicas : sur une VM Docker de 16 Go, monter chaque service à 3
+# (JVM + daprd + Envoy) sature la mémoire et fait tomber le plan de contrôle kind.
 # Requests CPU : alignées sur la consommation au repos (application + daprd + Envoy, ~30 %
 # des requests) pour que les HPA restent au minimum sans charge et montent sous k6.
 #   make deploy OVERLAY=light
@@ -25,7 +27,7 @@ patches:
         value: 1
       - op: replace
         path: /spec/maxReplicas
-        value: 3
+        value: 2
   - target: { group: keda.sh, kind: ScaledObject }
     patch: |-
       - op: replace
@@ -33,7 +35,7 @@ patches:
         value: 1
       - op: replace
         path: /spec/maxReplicaCount
-        value: 3
+        value: 2
   - target: { kind: PodDisruptionBudget }
     patch: |-
       - op: remove
@@ -50,4 +52,4 @@ patches:
     patch: |-
       - op: replace
         path: /spec/template/spec/containers/0/resources
-        value: { requests: { cpu: 75m, memory: 96Mi }, limits: { cpu: 500m, memory: 256Mi } }
+        value: { requests: { cpu: 75m, memory: 96Mi }, limits: { cpu: "1", memory: 256Mi } }
