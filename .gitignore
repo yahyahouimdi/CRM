@@ -6,6 +6,8 @@
 *.key
 !**/testdata/*.key
 secrets/
+# SealedSecrets : chiffrés avec la clé publique du cluster, faits pour être commités
+!deploy/secrets/
 *.dec.yaml
 kubeconfig*
 
@@ -52,3 +54,6 @@ Thumbs.db
 # Résultats de tests de charge / rapports
 tests/load/results/
 trivy-report*.json
+
+# Valeurs secrètes locales et sauvegarde de la clé Sealed Secrets (jamais dans Git)
+.secrets/

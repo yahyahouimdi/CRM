@@ -1,0 +1,16 @@
+# Couche données (namespace crm-data). Les opérateurs (CloudNativePG, Strimzi, RabbitMQ)
+# sont installés par scripts/install-platform.sh ; ici seulement les instances.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../secrets/crm-data
+  - postgres/auth-db.yaml
+  - postgres/customer-db.yaml
+  - postgres/sales-db.yaml
+  - postgres/activity-db.yaml
+  - postgres/analytics-db.yaml
+  - kafka/kafka.yaml
+  - kafka/topics.yaml
+  - rabbitmq/rabbitmq.yaml
+  - redis/redis.yaml
+  - mailpit/mailpit.yaml

@@ -1,0 +1,53 @@
+# Profil LÉGER pour une machine modeste (8 Go de RAM) : 1 réplica par service, ressources
+# réduites. À combiner avec LIGHT=1 pour install-platform.sh (Loki/Tempo désactivés,
+# Prometheus avec rétention courte). Les PDB passent à maxUnavailable: 1 sinon un drain
+# serait bloqué avec une seule réplica.
+# Requests CPU : alignées sur la consommation au repos (application + daprd + Envoy, ~30 %
+# des requests) pour que les HPA restent au minimum sans charge et montent sous k6.
+#   make deploy OVERLAY=light
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../dev
+replicas:
+  - { name: auth-service, count: 1 }
+  - { name: customer-service, count: 1 }
+  - { name: sales-service, count: 1 }
+  - { name: activity-service, count: 1 }
+  - { name: notification-service, count: 1 }
+  - { name: analytics-service, count: 1 }
+  - { name: frontend, count: 1 }
+patches:
+  - target: { kind: HorizontalPodAutoscaler }
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+      - op: replace
+        path: /spec/maxReplicas
+        value: 3
+  - target: { group: keda.sh, kind: ScaledObject }
+    patch: |-
+      - op: replace
+        path: /spec/minReplicaCount
+        value: 1
+      - op: replace
+        path: /spec/maxReplicaCount
+        value: 3
+  - target: { kind: PodDisruptionBudget }
+    patch: |-
+      - op: remove
+        path: /spec/minAvailable
+      - op: add
+        path: /spec/maxUnavailable
+        value: 1
+  - target: { kind: Deployment, labelSelector: "app.kubernetes.io/name in (auth-service,customer-service,sales-service)" }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 150m, memory: 320Mi }, limits: { cpu: "1", memory: 512Mi } }
+  - target: { kind: Deployment, labelSelector: "app.kubernetes.io/name in (activity-service,notification-service,analytics-service)" }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 75m, memory: 96Mi }, limits: { cpu: 500m, memory: 256Mi } }

@@ -1,0 +1,30 @@
+# Cluster kind local : 1 control-plane + 2 workers (phase 2).
+# Kubernetes 1.36.4 (image de nœud kind v0.33.0 épinglée par digest).
+# L'Ingress Gateway Istio est exposée en NodePort 30080/30443, publiés sur l'hôte en 9080/9443
+# (ports 80/443 souvent déjà pris sous Windows).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: crm
+# Les nœuds lisent /etc/containerd/certs.d/<registre>/hosts.toml : bootstrap-cluster.sh y déclare
+# des caches « pull-through » locaux (une image n'est téléchargée qu'une fois pour les 3 nœuds,
+# et reste en cache quand le cluster est recréé).
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    labels:
+      ingress-ready: "true"
+    extraPortMappings:
+      - containerPort: 30080   # Istio Ingress Gateway HTTP  -> http://localhost:9080
+        hostPort: 9080
+        protocol: TCP
+      - containerPort: 30443   # Istio Ingress Gateway HTTPS -> https://localhost:9443
+        hostPort: 9443
+        protocol: TCP
+  - role: worker
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+  - role: worker
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed

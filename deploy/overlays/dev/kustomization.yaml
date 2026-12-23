@@ -1,0 +1,24 @@
+# Overlay dev : environnement suivi par Argo CD (GitOps, phase 7).
+# Images : par défaut les images locales chargées dans kind (crm/<service>:dev) ; la CI
+# remplace newName/newTag par l'image GHCR taguée avec le SHA court du commit
+# (kustomize edit set image ...), puis Argo CD synchronise.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - ../../secrets/crm
+images:
+  - name: crm/auth-service
+    newTag: dev
+  - name: crm/customer-service
+    newTag: dev
+  - name: crm/sales-service
+    newTag: dev
+  - name: crm/activity-service
+    newTag: dev
+  - name: crm/notification-service
+    newTag: dev
+  - name: crm/analytics-service
+    newTag: dev
+  - name: crm/frontend
+    newTag: dev

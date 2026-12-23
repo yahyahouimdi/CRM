@@ -1,0 +1,94 @@
+# activity-service : tâches, rendez-vous, rappels.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: activity-service
+  labels:
+    app: activity-service
+    version: v1
+spec:
+  replicas: 2                      # service sans état : 2 réplicas minimum (overlay light : 1)
+  revisionHistoryLimit: 5          # historique des ReplicaSets pour « kubectl rollout undo »
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                  # un pod de plus pendant la mise à jour
+      maxUnavailable: 0            # jamais en dessous du nombre de réplicas : zéro interruption
+  selector:
+    matchLabels:
+      app: activity-service
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: activity-service
+        version: v1
+      annotations:
+        dapr.io/enabled: "true"
+        dapr.io/app-id: activity-service
+        dapr.io/app-port: "8080"
+        dapr.io/config: crm-dapr-config
+        dapr.io/log-as-json: "true"
+        dapr.io/enable-metrics: "true"
+        dapr.io/metrics-port: "9090"
+        # Hors capture Envoy : 9090 (métriques daprd, lues par Prometheus) et 50002 (appels
+        # daprd -> daprd adressés par IP de pod, chiffrés par le mTLS de Dapr, ADR 0002)
+        traffic.sidecar.istio.io/excludeInboundPorts: "9090,50002"
+        traffic.sidecar.istio.io/excludeOutboundPorts: "50002"
+        dapr.io/sidecar-cpu-request: 20m
+        dapr.io/sidecar-memory-request: 48Mi
+        dapr.io/sidecar-memory-limit: 256Mi
+        prometheus.io/scrape: "true"   # avec Istio : métriques fusionnées et exposées sur :15020/stats/prometheus
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+        kubectl.kubernetes.io/default-container: activity-service
+    spec:
+      serviceAccountName: activity-service
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: activity-service
+          image: crm/activity-service:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8080 }
+          envFrom:
+            - configMapRef: { name: activity-service-config }
+          env:
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: activity-db-credentials, key: username } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: activity-db-credentials, key: password } }
+            - name: DATABASE_URL      # $(VAR) : expansion Kubernetes des variables déclarées au-dessus
+              value: postgresql+psycopg://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):5432/activity_db
+          startupProbe:          # migrations Alembic puis démarrage d'Uvicorn
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 40
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5       # défaut 1 s : trop court quand le nœud est chargé (redémarrages en cascade)
+            failureThreshold: 6
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

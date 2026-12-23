@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend                # toutes les versions (v1, v2) : le routage fin est fait par Istio
+  ports:
+    - name: http                   # préfixe « http » : protocole reconnu par Istio
+      port: 8080
+      targetPort: http

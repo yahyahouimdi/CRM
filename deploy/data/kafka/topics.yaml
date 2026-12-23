@@ -1,0 +1,141 @@
+# Topics métier déclarés en KafkaTopic (gérés par le Topic Operator de Strimzi).
+# Convention : crm.<domaine>.<événement> ; voir docs/evenements.md.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-auth-user-created
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.auth.user-created
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-customer-created
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.customer.created
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-customer-updated
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.customer.updated
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-customer-deleted
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.customer.deleted
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-sales-lead-created
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.sales.lead-created
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-sales-opportunity-stage-changed
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.sales.opportunity-stage-changed
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-sales-opportunity-won
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.sales.opportunity-won
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-sales-opportunity-lost
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.sales.opportunity-lost
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-activity-task-due
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.activity.task-due
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000
+---
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: crm-deadletter
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  topicName: crm.deadletter
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000

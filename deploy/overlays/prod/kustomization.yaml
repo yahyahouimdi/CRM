@@ -1,0 +1,44 @@
+# Overlay prod : 3 réplicas, ressources plus larges, images GHCR immuables (SHA du commit).
+# La couche données « prod » (PostgreSQL 3 instances, Kafka 3 nœuds) est dans ./data.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - ../../secrets/crm
+replicas:
+  - { name: auth-service, count: 3 }
+  - { name: customer-service, count: 3 }
+  - { name: sales-service, count: 3 }
+  - { name: activity-service, count: 3 }
+  - { name: notification-service, count: 3 }
+  - { name: analytics-service, count: 3 }
+  - { name: frontend, count: 3 }
+patches:
+  # Pods d'un même service répartis sur des nœuds différents
+  - target: { kind: Deployment }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/topologySpreadConstraints
+        value:
+          - maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: ScheduleAnyway
+            labelSelector: { matchLabels: { app.kubernetes.io/part-of: crm } }
+  - target: { kind: Deployment, labelSelector: "app.kubernetes.io/name in (auth-service,customer-service,sales-service)" }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value: { requests: { cpu: 250m, memory: 512Mi }, limits: { cpu: "2", memory: 1Gi } }
+  - target: { kind: Deployment }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Always
+images:
+  - { name: crm/auth-service, newName: ghcr.io/change-me/crm-cloud-native/auth-service, newTag: "0000000" }
+  - { name: crm/customer-service, newName: ghcr.io/change-me/crm-cloud-native/customer-service, newTag: "0000000" }
+  - { name: crm/sales-service, newName: ghcr.io/change-me/crm-cloud-native/sales-service, newTag: "0000000" }
+  - { name: crm/activity-service, newName: ghcr.io/change-me/crm-cloud-native/activity-service, newTag: "0000000" }
+  - { name: crm/notification-service, newName: ghcr.io/change-me/crm-cloud-native/notification-service, newTag: "0000000" }
+  - { name: crm/analytics-service, newName: ghcr.io/change-me/crm-cloud-native/analytics-service, newTag: "0000000" }
+  - { name: crm/frontend, newName: ghcr.io/change-me/crm-cloud-native/frontend, newTag: "0000000" }

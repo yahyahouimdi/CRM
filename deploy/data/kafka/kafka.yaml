@@ -1,0 +1,62 @@
+# Kafka 4.4.0 géré par Strimzi 1.4 en mode KRaft (sans ZooKeeper).
+# Un pool de nœuds « dual-role » (controller + broker) : 1 nœud en dev/light, 3 en prod.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: crm-data
+  labels:
+    strimzi.io/cluster: crm-kafka
+spec:
+  replicas: 1
+  roles: [controller, broker]
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: persistent-claim
+        size: 2Gi
+        deleteClaim: false
+        kraftMetadata: shared
+  resources:
+    requests: { cpu: 100m, memory: 768Mi }
+    limits: { memory: 1Gi }
+  jvmOptions:
+    -Xms: 384m
+    -Xmx: 384m
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: crm-kafka
+  namespace: crm-data
+  labels:
+    app.kubernetes.io/part-of: crm
+spec:
+  kafka:
+    version: 4.4.0
+    listeners:
+      - name: plain              # bootstrap : crm-kafka-kafka-bootstrap.crm-data:9092
+        port: 9092
+        type: internal
+        tls: false               # chiffrement assuré hors mesh par NetworkPolicy (phase 7) ; mTLS Istio côté crm
+    config:
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      num.partitions: 3
+      auto.create.topics.enable: true   # Dapr crée aussi ses topics si besoin ; les topics métier sont déclarés en KafkaTopic
+      log.retention.hours: 168           # 7 jours = TTL des clés d'idempotence
+  entityOperator:
+    topicOperator:
+      resources:
+        requests: { cpu: 20m, memory: 128Mi }
+        limits: { memory: 256Mi }
+  kafkaExporter:                 # expose le lag des consumer groups (KEDA, alertes, dashboard technique)
+    topicRegex: "crm\\..*|notifications\\..*"
+    groupRegex: ".*"
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 128Mi }

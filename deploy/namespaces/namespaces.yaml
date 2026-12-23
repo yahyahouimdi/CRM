@@ -1,0 +1,26 @@
+# Namespaces du projet (phase 2).
+# - crm          : microservices, injection Istio activée (phase 4) + sidecars Dapr
+# - crm-data     : PostgreSQL (CloudNativePG), Kafka (Strimzi), RabbitMQ, Redis, Mailpit (hors mesh)
+# - observability: Prometheus, Grafana, Alertmanager, Loki, Tempo, Kiali (phase 5)
+# Les namespaces istio-system, dapr-system, keda, argocd sont créés par leurs installeurs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: crm
+  labels:
+    istio-injection: enabled
+    app.kubernetes.io/part-of: crm
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: crm-data
+  labels:
+    app.kubernetes.io/part-of: crm
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    app.kubernetes.io/part-of: crm

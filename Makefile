@@ -60,34 +60,59 @@ lint: ## (phase 1) Lint : ruff + bandit (Python), eslint (frontend), hadolint (D
 	@for s in $(SERVICES); do docker run --rm -i hadolint/hadolint:v2.16.1 < services/$$s/Dockerfile || exit 1; done
 
 # ---------------------------------------------------------------- Kubernetes (phases 2+)
-.PHONY: up down cluster platform load-images deploy e2e
-up: cluster platform build load-images deploy ## (phase 2+) Tout en une commande : cluster + plateforme + application
+# Les manifests de base référencent crm/<service>:dev (images construites localement puis
+# chargées dans kind) ; la CI réécrit ces images vers GHCR dans l'overlay suivi par Argo CD.
+LOCAL_TAG := dev
+LIGHT     ?=
 
-down: ## (phase 2) Supprime le cluster kind
+.PHONY: up down cluster seal-secrets platform k8s-images load-images deploy status e2e e2e-gdpr ui
+up: cluster seal-secrets platform k8s-images load-images deploy ## (phase 2+) Tout en une commande : cluster + plateforme + application
+	@echo "CRM : http://localhost:9080  (identifiants : .secrets/k8s.env) ; « make ui » pour les consoles"
+
+down: ## (phase 2) Supprime le cluster kind (les caches d'images sont conservés)
 	kind delete cluster --name $(CLUSTER_NAME)
 
-cluster: ## (phase 2) Crée le cluster kind (1 control-plane + 2 workers) + metrics-server
+cluster: ## (phase 2) Crée le cluster kind (1 control-plane + 2 workers) + metrics-server + namespaces
 	bash scripts/bootstrap-cluster.sh $(CLUSTER_NAME)
 
-platform: ## (phase 2+) Installe opérateurs, Dapr, Istio, observabilité, KEDA, Argo CD
-	bash scripts/install-platform.sh
+seal-secrets: ## (phase 2) Installe Sealed Secrets, génère les secrets (.secrets/) et les chiffre (deploy/secrets/)
+	bash scripts/install-platform.sh sealed-secrets
+	bash scripts/seal-secrets.sh
+
+platform: ## (phase 2+) Opérateurs + données, Dapr, Istio, observabilité, KEDA, Argo CD (LIGHT=1 : sans Loki/Tempo)
+	LIGHT=$(LIGHT) bash scripts/install-platform.sh
+
+k8s-images: ## (phase 2) Construit les images locales crm/<service>:dev
+	@for s in $(SERVICES); do docker build -q -t crm/$$s:$(LOCAL_TAG) services/$$s || exit 1; done
 
 load-images: ## (phase 2) Charge les images locales dans kind
-	@for s in $(SERVICES); do kind load docker-image $(REGISTRY)/$$s:$(IMAGE_TAG) --name $(CLUSTER_NAME); done
+	@for s in $(SERVICES); do kind load docker-image crm/$$s:$(LOCAL_TAG) --name $(CLUSTER_NAME) || exit 1; done
 
-deploy: ## (phase 2) Déploie l'application avec l'overlay Kustomize (OVERLAY=dev|prod|light)
+deploy: ## (phase 2) Déploie l'application (OVERLAY=dev|light|prod), puis Istio et les NetworkPolicies
 	kubectl apply -k deploy/overlays/$(OVERLAY)
+	kubectl apply -k deploy/istio
+	kubectl apply -k deploy/security
+	kubectl -n crm rollout status deploy --timeout=600s
 
-e2e: ## (phase 2) Scénario de bout en bout sur Kubernetes
-	bash tests/e2e/scenario.sh
+status: ## (phase 2) État des pods du projet
+	kubectl get pods -n crm -o wide; kubectl get pods -n crm-data; kubectl get hpa,scaledobject -n crm
 
-# ---------------------------------------------------------------- démos (phases 3-7)
-.PHONY: switch-broker demo-rolling demo-canary demo-blue-green demo-shadowing demo-fault demo-selfheal load-test
+e2e: ## (phase 2) Scénario de bout en bout via l'Istio Ingress Gateway
+	MODE=k8s bash tests/e2e/scenario.sh
+
+e2e-gdpr: ## (phase 8) Droit à l'effacement RGPD de bout en bout
+	MODE=k8s bash tests/e2e/gdpr.sh
+
+ui: ## (phase 5) Port-forwards vers Grafana, Prometheus, Kiali, Argo CD, RabbitMQ, Mailpit, Dapr
+	bash scripts/ui.sh
+
+# ---------------------------------------------------------------- démos (phases 2-7)
+.PHONY: switch-broker demo-rolling demo-canary demo-blue-green demo-shadowing demo-fault demo-selfheal demo-alert load-test
 switch-broker: ## (phase 3) Bascule le broker des notifications : make switch-broker BROKER=redis
-	bash scripts/switch-broker.sh $(BROKER)
+	bash scripts/switch-broker.sh $(BROKER) --k8s
 
-demo-rolling: ## (phase 2) Rolling update puis rollout undo
-	bash scripts/demo-rolling.sh
+demo-rolling: ## (phase 2) Rolling update sans interruption puis rollout undo
+	bash scripts/demo-rolling-update.sh
 
 demo-canary: ## (phase 4) Canary 90/10 -> 50/50 -> 100 sur customer-service
 	bash scripts/demo-canary.sh
@@ -98,11 +123,14 @@ demo-blue-green: ## (phase 4) Bascule Blue-Green du frontend
 demo-shadowing: ## (phase 4) Mirroring du trafic de sales-service vers v2
 	bash scripts/demo-shadowing.sh
 
-demo-fault: ## (phase 4) Injection de latence et d'erreurs (Istio)
-	bash scripts/demo-fault-injection.sh
+demo-fault: ## (phase 4) Injection de latence et d'erreurs (Istio) ; « make demo-fault-stop » pour arrêter
+	bash scripts/demo-fault-injection.sh delay
+
+demo-alert: ## (phase 5) Coupe une base PostgreSQL et attend l'alerte CRMDatabaseDown
+	bash scripts/demo-alert.sh
 
 demo-selfheal: ## (phase 7) Dérive manuelle corrigée par Argo CD
 	bash scripts/demo-selfheal.sh
 
-load-test: ## (phase 6) Test de charge k6 (observer : kubectl get hpa -n crm -w)
-	k6 run tests/load/crm-load.js
+load-test: ## (phase 6) Test de charge k6 + suivi des HPA (SCALE=0.5 pour une version courte)
+	bash scripts/load-test.sh

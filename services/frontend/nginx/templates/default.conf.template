@@ -5,7 +5,8 @@
 # Résolution DNS DYNAMIQUE (resolver + variables) : quand un service est recréé, il change
 # d'adresse IP ; sans cela Nginx garderait l'IP résolue au démarrage et enverrait le trafic
 # au mauvais conteneur. ${NGINX_LOCAL_RESOLVERS} est rempli par l'image à partir de
-# /etc/resolv.conf (DNS de Docker ou de Kubernetes).
+# /etc/resolv.conf (DNS de Docker ou de Kubernetes). Le resolver de Nginx ignore les domaines de
+# recherche : en Kubernetes, ${UPSTREAM_SUFFIX} vaut « .crm.svc.cluster.local » (vide en Compose).
 server {
     listen 8080;
     server_name _;
@@ -18,12 +19,12 @@ server {
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'" always;
 
-    set $auth         http://auth-service:8080;
-    set $customer     http://customer-service:8080;
-    set $sales        http://sales-service:8080;
-    set $activity     http://activity-service:8080;
-    set $notification http://notification-service:8080;
-    set $analytics    http://analytics-service:8080;
+    set $auth         http://auth-service${UPSTREAM_SUFFIX}:8080;
+    set $customer     http://customer-service${UPSTREAM_SUFFIX}:8080;
+    set $sales        http://sales-service${UPSTREAM_SUFFIX}:8080;
+    set $activity     http://activity-service${UPSTREAM_SUFFIX}:8080;
+    set $notification http://notification-service${UPSTREAM_SUFFIX}:8080;
+    set $analytics    http://analytics-service${UPSTREAM_SUFFIX}:8080;
 
     location = /health { access_log off; return 200 "UP\n"; }
 
@@ -31,6 +32,7 @@ server {
     location /api/v1/users         { proxy_pass $auth; }
     location /api/v1/customers     { proxy_pass $customer; }
     location /api/v1/contacts      { proxy_pass $customer; }
+    location /api/v1/audit         { proxy_pass $customer; }
     location /api/v1/leads         { proxy_pass $sales; }
     location /api/v1/opportunities { proxy_pass $sales; }
     location /api/v1/activities    { proxy_pass $activity; }

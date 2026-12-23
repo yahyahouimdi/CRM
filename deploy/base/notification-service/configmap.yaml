@@ -1,0 +1,13 @@
+# Configuration non sensible de notification-service (les secrets viennent des SealedSecrets).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notification-service-config
+  labels:
+    app: notification-service
+data:
+  DAPR_HTTP_PORT: "3500"
+  LOG_LEVEL: "INFO"
+  SMTP_HOST: "mailpit.crm-data.svc.cluster.local"
+  SMTP_PORT: "1025"
+  FRONTEND_URL: "http://localhost:9080"

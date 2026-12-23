@@ -1,0 +1,9 @@
+# Configuration non sensible de frontend (les secrets viennent des SealedSecrets).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-config
+  labels:
+    app: frontend
+data:
+  UPSTREAM_SUFFIX: ".crm.svc.cluster.local"

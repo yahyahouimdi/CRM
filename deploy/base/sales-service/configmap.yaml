@@ -1,0 +1,12 @@
+# Configuration non sensible de sales-service (les secrets viennent des SealedSecrets).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sales-service-config
+  labels:
+    app: sales-service
+data:
+  DAPR_HTTP_PORT: "3500"
+  SPRING_PROFILES_ACTIVE: "kubernetes"
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+  DB_URL: "jdbc:postgresql://sales-db-rw.crm-data.svc.cluster.local:5432/sales_db"

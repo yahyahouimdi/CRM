@@ -10,7 +10,8 @@ RUN npm run build
 # ---- Étape 2 : fichiers statiques servis par Nginx non-root (port 8080) ----
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine
 COPY nginx/templates/ /etc/nginx/templates/
-ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    UPSTREAM_SUFFIX=""
 COPY --from=build /src/dist /usr/share/nginx/html
 USER 101
 EXPOSE 8080

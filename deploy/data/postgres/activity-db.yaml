@@ -1,0 +1,29 @@
+# Base PostgreSQL dédiée à activity-service (une base par microservice, aucune base partagée).
+# Instance gérée par l'opérateur CloudNativePG : bascule, sauvegardes, métriques, PVC.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: activity-db
+  namespace: crm-data
+  labels:
+    app.kubernetes.io/part-of: crm
+    crm.enit.tn/service: activity-service
+spec:
+  instances: 1                      # overlay prod : 3 (1 primaire + 2 réplicas)
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie
+  primaryUpdateStrategy: unsupervised
+  bootstrap:
+    initdb:
+      database: activity_db
+      owner: activity
+      secret:
+        name: activity-db-credentials    # SealedSecret (basic-auth) déchiffré par le contrôleur
+  storage:
+    size: 1Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 384Mi }
+  postgresql:
+    parameters:
+      max_connections: "50"
+      shared_buffers: 64MB
