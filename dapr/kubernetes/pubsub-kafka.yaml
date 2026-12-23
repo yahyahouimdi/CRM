@@ -1,0 +1,19 @@
+# Événements métier : Pub/Sub « crm-events » -> Kafka (Strimzi, namespace crm-data).
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-events
+spec:
+  type: pubsub.kafka
+  version: v1
+  metadata:
+    - name: brokers
+      value: "crm-kafka-kafka-bootstrap.crm-data.svc.cluster.local:9092"
+    - name: authType
+      value: "none"
+    - name: initialOffset
+      value: "oldest"
+    - name: consumeRetryInterval
+      value: "200ms"
+    - name: maxMessageBytes
+      value: "1048576"

@@ -12,7 +12,7 @@ spec:
     retries:
       pubsubRetry:
         policy: exponential
-        initialInterval: 500ms
+        # intervalle initial fixé par Dapr à 500 ms, multiplié à chaque essai
         maxInterval: 10s
         maxRetries: 5
       invokeRetry:

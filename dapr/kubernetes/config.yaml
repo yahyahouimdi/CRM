@@ -1,0 +1,38 @@
+# Configuration Dapr des applications (Kubernetes). Istio chiffre le trafic des applications ;
+# le mTLS de Dapr chiffre le seul saut daprd -> daprd (port 50002, hors capture Envoy) et
+# fournit l'identité SPIFFE de l'appelant, utilisée par la liste de contrôle d'accès
+# ci-dessous (service invocation : refus par défaut, ADR 0002).
+apiVersion: dapr.io/v1alpha1
+kind: Configuration
+metadata:
+  name: crm-dapr-config
+spec:
+  tracing:
+    samplingRate: "1"
+    otel:                       # traces Dapr (pub/sub, invocation) vers Tempo, protocole OTLP/gRPC
+      endpointAddress: tempo.observability.svc.cluster.local:4317
+      isSecure: false
+      protocol: grpc
+  metric:
+    enabled: true
+    http:
+      increasedCardinality: false
+  accessControl:
+    defaultAction: deny          # toute invocation non listée est refusée (403 Dapr)
+    trustDomain: public
+    policies:
+      # Lecture du JWKS d'auth-service : tous les services qui valident des jetons
+      - { appId: customer-service, defaultAction: deny, trustDomain: public, namespace: crm,
+          operations: [{ name: /.well-known/jwks.json, httpVerb: [GET], action: allow }] }
+      - { appId: activity-service, defaultAction: deny, trustDomain: public, namespace: crm,
+          operations: [{ name: /.well-known/jwks.json, httpVerb: [GET], action: allow }] }
+      - { appId: analytics-service, defaultAction: deny, trustDomain: public, namespace: crm,
+          operations: [{ name: /.well-known/jwks.json, httpVerb: [GET], action: allow }] }
+      # sales-service : JWKS + vérification de l'existence d'un client (customer-service)
+      - { appId: sales-service, defaultAction: deny, trustDomain: public, namespace: crm,
+          operations: [{ name: /.well-known/jwks.json, httpVerb: [GET], action: allow },
+                       { name: /api/v1/customers/**, httpVerb: [GET], action: allow }] }
+      # notification-service : JWKS + coordonnées du destinataire (auth-service, API interne)
+      - { appId: notification-service, defaultAction: deny, trustDomain: public, namespace: crm,
+          operations: [{ name: /.well-known/jwks.json, httpVerb: [GET], action: allow },
+                       { name: /internal/v1/users/*, httpVerb: [GET], action: allow }] }

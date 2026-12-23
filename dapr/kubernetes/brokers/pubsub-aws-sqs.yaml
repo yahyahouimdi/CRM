@@ -1,0 +1,27 @@
+# Variante cloud : commandes de notification sur AWS SNS/SQS (même nom logique).
+# Prérequis : Secret « aws-credentials » (access-key-id, secret-access-key) scellé dans crm,
+# ou mieux, IRSA sur EKS (aucune clé statique). Exemple non appliqué par défaut.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-notifications
+spec:
+  type: pubsub.aws.snssqs
+  version: v1
+  metadata:
+    - name: region
+      value: "eu-west-3"
+    - name: accessKey
+      secretKeyRef: { name: aws-credentials, key: access-key-id }
+    - name: secretKey
+      secretKeyRef: { name: aws-credentials, key: secret-access-key }
+    - name: messageVisibilityTimeout
+      value: "30"
+    - name: messageRetryLimit
+      value: "5"
+    - name: sqsDeadLettersQueueName
+      value: "crm-notifications-dlq"
+    - name: messageReceiveLimit
+      value: "5"
+scopes:
+  - notification-service

@@ -1,0 +1,14 @@
+# Valeurs Helm de Dapr 1.19.3 (control plane dans dapr-system).
+global:
+  logAsJson: true
+  ha:
+    enabled: false          # profil prod : true (3 réplicas de chaque composant)
+  prometheus:
+    enabled: true           # métriques du control plane (port 9090)
+  mtls:
+    # mTLS de Dapr ACTIF pour le seul saut daprd -> daprd (port 50002) : Dapr adresse le pod
+    # cible par son IP, Envoy ne le reconnaît pas (PassthroughCluster) et l'enverrait en clair,
+    # rejeté par le mTLS STRICT d'Istio. Ce port est donc exclu de la capture Envoy et chiffré
+    # par Dapr (certificats SPIFFE émis par dapr-sentry). Tout le reste du trafic : mTLS Istio.
+    # Révision de l'ADR 0002 (phase 3).
+    enabled: true

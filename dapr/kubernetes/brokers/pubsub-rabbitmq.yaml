@@ -1,0 +1,30 @@
+# Commandes de notification : Pub/Sub « crm-notifications » -> RabbitMQ (défaut).
+# Bascule : scripts/switch-broker.sh rabbitmq|redis|aws-sqs (même metadata.name, code inchangé).
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-notifications
+spec:
+  type: pubsub.rabbitmq
+  version: v1
+  metadata:
+    - name: protocol
+      value: "amqp"
+    - name: hostname
+      value: "rabbitmq.crm-data.svc.cluster.local"
+    - name: username
+      secretKeyRef: { name: rabbitmq-credentials, key: username }
+    - name: password
+      secretKeyRef: { name: rabbitmq-credentials, key: password }
+    - name: durable
+      value: "true"
+    - name: deletedWhenUnused
+      value: "false"
+    - name: deliveryMode
+      value: "2"
+    - name: prefetchCount
+      value: "10"
+    - name: enableDeadLetter
+      value: "true"
+scopes:
+  - notification-service

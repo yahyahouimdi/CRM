@@ -1,0 +1,16 @@
+# Ressources Dapr pour Kubernetes (namespace crm), incluses par deploy/base.
+# Les Subscriptions et la Resiliency sont les MÊMES fichiers qu'en Docker Compose ;
+# seuls les composants changent (adresses des brokers, secrets Kubernetes).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - kubernetes/config.yaml
+  - kubernetes/secretstore.yaml
+  - kubernetes/pubsub-kafka.yaml
+  - kubernetes/statestore-redis.yaml
+  - kubernetes/brokers/pubsub-rabbitmq.yaml   # broker des notifications : changer CETTE ligne pour basculer
+  - components/resiliency.yaml
+  - subscriptions/sales-service.yaml
+  - subscriptions/activity-service.yaml
+  - subscriptions/notification-service.yaml
+  - subscriptions/analytics-service.yaml

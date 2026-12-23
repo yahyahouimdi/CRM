@@ -1,0 +1,17 @@
+# Variante : commandes de notification sur Redis Streams (même nom logique crm-notifications).
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: crm-notifications
+spec:
+  type: pubsub.redis
+  version: v1
+  metadata:
+    - name: redisHost
+      value: "redis.crm-data.svc.cluster.local:6379"
+    - name: redisPassword
+      secretKeyRef: { name: redis-credentials, key: password }
+    - name: maxLenApprox
+      value: "10000"
+scopes:
+  - notification-service
