@@ -16,7 +16,7 @@ tempo:
     remoteWriteUrl: http://kps-prometheus.observability.svc.cluster.local:9090/api/v1/write
   resources:
     requests: { cpu: 25m, memory: 128Mi }
-    limits: { memory: 512Mi }
+    limits: { memory: 1Gi }   # 512Mi : OOMKilled au redémarrage (compaction des blocs accumulés)
 persistence:
   enabled: true
   size: 2Gi
